@@ -1,0 +1,112 @@
+# FAQ
+
+## What does it cost?
+
+Cropshare hooks itself is free and open source (MIT), for public and private repositories alike.
+What you pay for is where the workflows run:
+
+- On GitHub-hosted runners (the default), runs use your account's GitHub Actions minutes. Public
+  repositories get them free; private repositories use the minutes included in your plan, then
+  paid minutes.
+- On your own runners, you provide and maintain the machines.
+
+The hook environment cache counts towards your Actions cache limit. Cropshare stores no
+artifacts: the fix travels between the two jobs of a check run as a job output.
+
+## Does my code leave GitHub?
+
+Not to any Cropshare service: there is none. Everything runs as GitHub Actions jobs in your
+repository, on runners you choose, and results stay in the Actions run and in commit statuses.
+During a run, the jobs talk to the GitHub API of your repository, pull the container image
+(`ghcr.io/pre-commit-ci/runner-image:latest-full` by default), install the `cropshare` package and
+its Python dependencies, and let pre-commit download the hook repositories and their
+dependencies. Hooks themselves have network access unless you enable the Docker sandbox; see
+[Runners](runners.md).
+
+## Can I use it for a repository in another organisation?
+
+Yes. The reusable workflows live in the public `cropshareci/hooks` repository and can be called
+from a repository in any organisation or user account. With no configuration they run on
+GitHub-hosted `ubuntu-latest`. If your organisation restricts which actions may run, allow
+`cropshareci/*` and actions created by GitHub; see
+[Getting started](getting-started.md#4-check-the-organisation-and-repository-settings).
+
+## Does it work with private repositories?
+
+Yes, with the same setup. Unlike pre-commit.ci, there is no separate price for private
+repositories.
+
+## Does it work with GitHub Enterprise Server?
+
+GitHub Enterprise Server is not a documented target of this release. What the code does:
+
+- The Python package takes the API and server addresses from `GITHUB_API_URL` and
+  `GITHUB_SERVER_URL`, which the runner sets, so API calls, clones and pushes go to the server the
+  workflow runs on.
+- Autoupdate adds compare links for repositories hosted on that server when it uses https.
+- With `cropshare-version` set, the setup action installs the package from `GITHUB_SERVER_URL`.
+
+What it still assumes:
+
+- The workflows reference `cropshareci/hooks` and third-party actions (`actions/checkout`,
+  `actions/cache`, `actions/create-github-app-token`) by name, so the server must be able to
+  resolve them.
+- The default image comes from `ghcr.io`.
+- Without a GitHub App, commits are attributed to `github-actions[bot]` with its github.com noreply
+  address.
+
+## What about Cropshare dci?
+
+Not supported yet. Cropshare dci runs a repository's `.github/workflows` through its GitHub App
+bridge, on Cropshare runners. Where it stands for Cropshare hooks:
+
+| Part | On dci |
+| --- | --- |
+| `check.yml` | Can run once the engine enables remote reusable workflows (`--remote-reusable`). |
+| Same-repository autofix | Needs no artifacts any more, so it would work once dci supports forge write-back and job outputs. Not tested. |
+| Fork re-runs, comment commands, autoupdate | Cannot fire yet: dci lacks the `workflow_run` and `issue_comment` triggers and forge write-back. |
+| `cropshare run` | Works from a plain checkout with no GitHub environment, so a dci-native setup can call it directly. |
+
+See [Runners](runners.md#cropshare-dci).
+
+## How is this related to pre-commit.ci?
+
+It is an independent project, not affiliated with or endorsed by pre-commit.ci or the pre-commit
+project. It reuses two MIT-licensed pieces from pre-commit.ci:
+
+- [pre-commit-ci-config](https://github.com/pre-commit-ci/pre-commit-ci-config), the schema that
+  validates the `ci:` section, so your configuration means the same thing in both;
+- [runner-image](https://github.com/pre-commit-ci/runner-image), the default container image for
+  the hooks job.
+
+Hooks are run by [pre-commit](https://github.com/pre-commit/pre-commit). To switch from
+pre-commit.ci, see [Migrating from pre-commit.ci](migrating-from-pre-commit-ci.md).
+
+## Why does an autofix push not start a new CI run?
+
+Same-repository fixes are pushed with the workflow's `GITHUB_TOKEN` by default, and GitHub starts no
+workflow for such pushes; it records a held "action required" run instead. Cropshare posts
+`cropshare/pre-commit` on the fix commit itself, based on a second hook run over the fixed files,
+which saves a full run per fix. Set `retrigger: always` with a push token to get a full run on
+every fix commit; see [Tokens and security](tokens-and-security.md#retriggering).
+
+## Why is the first run slow?
+
+pre-commit.ci keeps warm hook environments shared by all its users. Cropshare caches hook
+environments per repository in the Actions cache, so the first run, and the first run after the
+hook configuration changes, installs everything from scratch. Later runs restore the cache.
+
+## Do hooks have network access?
+
+By default, yes, as in any GitHub Actions job. To run hooks without network access, run the hooks
+job on the host with the Docker sandbox (`image: ''` and `sandbox: docker`). Hook environments are
+then installed with network access, and the hooks run in a container with `--network none`. See
+[Runners](runners.md).
+
+## Can it push fixes to pull requests from forks?
+
+Yes, with a GitHub App or personal access token, and only when the pull request allows edits by
+maintainers. A fork's own check run has a read-only token, so when a fork check fails, the fix
+workflow re-runs the check with write access and pushes the fix. When a fork check passes, the fix
+workflow posts the `cropshare/pre-commit` status for it. See
+[Tokens and security](tokens-and-security.md#fork-pull-requests).

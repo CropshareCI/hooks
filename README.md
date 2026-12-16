@@ -61,9 +61,10 @@ pull_request / push
        autofix job      write access, never runs repository code: posts cropshare/pre-commit,
                         verifies the fix and pushes it to same-repository pull requests
 
-failed fork check / cropshare comment / weekly schedule
+completed fork check / cropshare comment / weekly schedule
   -> cropshare-fix.yml -> fix.yml
-       fork, fork autofix          re-run check.yml with write access and push to the fork
+       fork                        post the status for a passing fork check
+       fork autofix                re-run a failed fork check with write access, push to the fork
        command, comment autofix    cropshare autofix and cropshare run comments
        autoupdate                  pre-commit autoupdate pull request
 ```
