@@ -3,6 +3,24 @@
 Releases are published as immutable GitHub releases: a `vX.Y.Z` tag never moves. The major tag
 `vX` follows the latest `vX.Y.Z`.
 
+## 2.1.0 (2026-12-16)
+
+- History rewrites no longer push anything but the rewritten commits to the pull request branch. The
+  fix archive is recorded in a parentless commit under the hidden ref
+  `refs/cropshare/audit/pr-<N>/<old head>` in the base repository, and the rewrite is leased against
+  the original head, so a failed or racing push can never leave an archive on the branch.
+- The fix workflow posts a pull request comment for each record (`cropshare notice`): what was
+  rewritten, the before and after heads, a link to the archive, how to reset a local checkout, and
+  that the original commits remain on GitHub.
+- Records expire: the fix workflow's weekly run (`cropshare prune`) deletes records of pull requests
+  closed for `ci.history_rewrite_record_days` days (default 30).
+- `ci.history_rewrite_notice: false` skips the record and the comment.
+- `ci.changed_files_only: true` checks only the files changed since the merge base (pull requests) or
+  since the previous push (pushes) instead of every file.
+- One held "action required" run per rewrite instead of two.
+
+The 2.0.0 templates keep working; no permission changes.
+
 ## 2.0.0 (2026-12-16)
 
 Breaking: replace both workflow files with the new templates and reference `@v2`. The check

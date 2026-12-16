@@ -12,9 +12,9 @@ covered [at the end](#upgrading-from-cropshare-hooks-v1).
   `autoupdate_commit_msg`, `autoupdate_schedule`, `skip` and `submodules` keep their meaning. The
   file is validated with pre-commit.ci's own schema, the MIT-licensed
   [pre-commit-ci-config](https://github.com/pre-commit-ci/pre-commit-ci-config) package, so a file
-  that pre-commit.ci accepts is accepted here and errors read the same. Cropshare adds one key,
-  `history_rewrite`, and one rule: `autoupdate_branch` cannot be `cropshare-update-config`. See
-  [Configuration](configuration.md).
+  that pre-commit.ci accepts is accepted here and errors read the same. Cropshare adds four keys,
+  `history_rewrite`, `history_rewrite_notice`, `history_rewrite_record_days` and
+  `changed_files_only`, and one rule: `autoupdate_branch` cannot be `cropshare-update-config`. See [Configuration](configuration.md).
 - **The default image.** The hooks job runs in `ghcr.io/pre-commit-ci/runner-image:latest-full`,
   pre-commit.ci's MIT-licensed runner image, so hook languages that work there work here.
 - **The behaviour.** Hooks run on every pull request and on pushes, fixes are committed to the pull
@@ -37,6 +37,7 @@ covered [at the end](#upgrading-from-cropshare-hooks-v1).
 | Hook environment cache | Shared across all users | Per repository, in the Actions cache, so first runs are slower |
 | Fork pull requests | Fixes pushed by the app | Pushed by the fix workflow with a GitHub App or token; the fork must allow edits from maintainers ([Tokens and security](tokens-and-security.md#fork-pull-requests)) |
 | History rewrite | Not available | `history_rewrite` cleans files in every pull request commit ([History rewrite](history-rewrite.md)) |
+| Files checked | Always all files (`--all-files`) | All files by default; `changed_files_only: true` checks only files changed since the merge base ([Configuration](configuration.md#changed_files_only)) |
 | Price | Free for public repositories, paid for private ones | Free for both; you pay for any Actions minutes or runners used |
 
 The default commit messages only change if your configuration does not set them. If you set

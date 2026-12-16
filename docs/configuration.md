@@ -16,6 +16,9 @@ policy) are inputs of the reusable workflows instead; see [Workflows](workflows.
 | `skip` | list of strings | `[]` | Hook ids (or aliases) not to run in CI, passed to pre-commit as `SKIP`. Every entry must exist in the configuration. |
 | `submodules` | boolean | `false` | Run `git submodule update --init --recursive` before installing and running hooks. |
 | `history_rewrite` | list of glob strings | `[]` | Cropshare extension. Files matching these patterns are cleaned in every commit of a pull request instead of in a fix commit on top. See [History rewrite](history-rewrite.md). |
+| `history_rewrite_notice` | boolean | `true` | Cropshare extension. After a history rewrite, record the fix archive under a hidden ref and comment on the pull request. `false` turns off both; the rewrite still happens. |
+| `history_rewrite_record_days` | whole number, 0 or more | `30` | Cropshare extension. How many days after a pull request is closed or merged its history rewrite records are deleted. Read from the default branch. See [`history_rewrite_record_days`](#history_rewrite_record_days). |
+| `changed_files_only` | boolean | `false` | Cropshare extension. When `true`, every hook runs only on the files changed since the merge base instead of on all files. See [`changed_files_only`](#changed_files_only). |
 
 ### `autofix_commit_msg`
 
@@ -59,6 +62,71 @@ against the file name, so `*.ipynb` matches notebooks in any directory. `*` also
 This key is not part of pre-commit.ci's schema. That schema ignores keys it does not know, and
 Cropshare validates this one itself.
 
+### `history_rewrite_notice`
+
+`true` or `false`, default `true`. Any other value, including a quoted string such as `'false'`, is
+a validation error. It only matters when a history rewrite is pushed, and it is read from the
+configuration at the checked commit. While it is `true`:
+
+- the autofix job pushes a parentless commit holding only the exact fix archive to the hidden ref
+  `refs/cropshare/audit/pr-<N>/<original head sha>` in the base repository, never to a branch;
+- the fix workflow's `notice` job then comments on the pull request with the heads before and
+  after, the number of rewritten commits, links to the recorded archive, how long the record is
+  kept, how to reset a local checkout, and a reminder that the rewrite does not erase data from
+  GitHub.
+
+With `false`, no record is made, so there is nothing to comment on, and the rewrite is pushed as
+usual. Either step failing only logs a warning. See
+[History rewrite](history-rewrite.md#in-the-autofix-job-trusted) for the details and
+[Inspecting a rewrite](history-rewrite.md#inspecting-a-rewrite) for retrieving the archive.
+
+Like `history_rewrite`, this key is not part of pre-commit.ci's schema, and Cropshare validates it
+itself.
+
+### `history_rewrite_record_days`
+
+A whole number of days, `0` or more, default `30`. Booleans, negative numbers, fractions and
+strings are a validation error. The fix workflow's `prune` job, which runs on the template's weekly
+schedule and on `workflow_dispatch`, reads it from the configuration on the default branch and
+deletes the history rewrite records of pull requests that have been closed or merged for at least
+that many days. Records of pull requests that no longer exist are deleted too, and records of open
+pull requests are always kept. With `0`, a record is deleted by the first prune run after its pull
+request closes.
+
+If the default branch's configuration is missing or invalid, the job uses 30 days (with a warning
+for an invalid file). GitHub may keep the deleted objects for a while after the ref is removed. See
+[History rewrite](history-rewrite.md#what-the-record-exposes).
+
+This key is not part of pre-commit.ci's schema; Cropshare validates it itself.
+
+### `changed_files_only`
+
+`true` or `false`, default `false`. It applies to every hook. With the default, the hooks job runs
+`pre-commit run --all-files`, as pre-commit.ci does. With `true`, it runs
+`pre-commit run --from-ref <merge base> --to-ref <head>` instead, so only files changed since the
+merge base are checked and fixed:
+
+| Run | Compared with |
+| --- | --- |
+| Pull request | The merge base of the pull request's base commit and its head, also in the fix workflow's re-runs |
+| Push | The merge base of the commit before the push (`github.event.before`) and the pushed commit |
+| No usable base: an empty or all-zero sha, as for a new branch or a `workflow_dispatch` run | Nothing: all files are checked, with the notice "changed_files_only: no base commit to compare with, checking all files" |
+| No merge base found after deepening the clone | Nothing: all files are checked, with the warning "changed_files_only: ...; checking all files" |
+
+The job notes which commit it compared with ("changed_files_only: checking files changed since
+<sha12>"). The second hook run, after fixes, uses the same files.
+
+The trade-off: problems that are already on the default branch are not reported or fixed until a
+pull request changes the file that has them. Run `pre-commit run --all-files` once, locally, to
+clean the repository before turning this on.
+
+With [`history_rewrite`](#history_rewrite), this also stops the check from fixing dirty files that
+the pull request does not touch; see
+[History rewrite](history-rewrite.md#choosing-which-notebooks).
+
+Like `history_rewrite`, this key is not part of pre-commit.ci's schema, and Cropshare validates it
+itself.
+
 ## Full example
 
 Every key, set to a non-default value:
@@ -76,6 +144,9 @@ ci:
   skip: [mypy]
   submodules: true
   history_rewrite: ['*.ipynb']
+  history_rewrite_notice: false
+  history_rewrite_record_days: 7
+  changed_files_only: true
 
 repos:
   - repo: https://github.com/pre-commit/pre-commit-hooks
@@ -99,15 +170,17 @@ repos:
 
 | Reader | Configuration from | Keys used |
 | --- | --- | --- |
-| Hooks job (`cropshare run`) | The checked-out commit: the pull request head, or the pushed commit | `skip`, `submodules`, `history_rewrite` |
-| Autofix job (`cropshare autofix`, also after a `cropshare autofix` comment) | The checked commit, read through the API, never from the handed-over fix | `autofix_prs`, `autofix_commit_msg`, `history_rewrite` |
+| Hooks job (`cropshare run`) | The checked-out commit: the pull request head, or the pushed commit | `skip`, `submodules`, `history_rewrite`, `changed_files_only` |
+| Autofix job (`cropshare autofix`, also after a `cropshare autofix` comment) | The checked commit, read through the API, never from the handed-over fix | `autofix_prs`, `autofix_commit_msg`, `history_rewrite`, `history_rewrite_notice` |
 | Autoupdate job (`cropshare autoupdate`) | The default branch, then `autoupdate_branch` if set | `autoupdate_branch`, `autoupdate_schedule`, `autoupdate_commit_msg` |
+| Notice and prune jobs (`cropshare notice`, `cropshare prune`) | The default branch, read through the API | `history_rewrite_record_days` |
 
 ## Validation
 
 Validation uses pre-commit.ci's schema (the `pre-commit-ci-config` package), then Cropshare's own
-checks for `history_rewrite` and the update branch name. Besides the `ci:` keys, the schema
-requires a `repos:` list in which every repository has a `repo` and every hook an `id`.
+checks for `history_rewrite`, `history_rewrite_notice`, `history_rewrite_record_days`,
+`changed_files_only` and the update branch name. Besides the `ci:` keys, the schema requires a
+`repos:` list in which every repository has a `repo` and every hook an `id`.
 
 ### How errors surface
 
@@ -128,6 +201,9 @@ requires a `repos:` list in which every repository has a `repo` and every hook a
 | Wrong value for a schema key | `.pre-commit-config.yaml: ==> At Config() ==> At key: ci ==> At CI() ==> At key: autoupdate_schedule =====> Expected one of monthly, quarterly, weekly but got: 'daily'` |
 | Unknown id in `skip` | `.pre-commit-config.yaml: ==> At Config() ==> At key: ci ==> At key: skip =====> unexpected hook ids: mypy` |
 | Bad `history_rewrite` | `.pre-commit-config.yaml: ci.history_rewrite must be a list of glob patterns` |
+| Bad `history_rewrite_notice` | `.pre-commit-config.yaml: ci.history_rewrite_notice must be true or false` |
+| Bad `history_rewrite_record_days` | `.pre-commit-config.yaml: ci.history_rewrite_record_days must be a whole number of days, 0 or more` |
+| Bad `changed_files_only` | `.pre-commit-config.yaml: ci.changed_files_only must be true or false` |
 | Reserved update branch | `.pre-commit-config.yaml: ci.autoupdate_branch cannot be 'cropshare-update-config'` |
 
 Schema messages span several lines in the log, one per `==>` step.

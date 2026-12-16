@@ -90,6 +90,29 @@ workflow for such pushes; it records a held "action required" run instead. Crops
 which saves a full run per fix. Set `retrigger: always` with a push token to get a full run on
 every fix commit; see [Tokens and security](tokens-and-security.md#retriggering).
 
+## Can it check only the files a pull request changes?
+
+Yes, with `changed_files_only: true` in the `ci:` section. pre-commit.ci always runs
+`pre-commit run --all-files`, and so does Cropshare by default. With the option, pull request
+checks run on the files changed since the merge base with the base branch, and pushes on the files
+changed since the commit before the push. When there is nothing to compare with, for example on a
+new branch or a `workflow_dispatch` run, all files are checked.
+
+The trade-off is that problems already on the default branch are not reported or fixed until a pull
+request touches the file. See [Configuration](configuration.md#changed_files_only).
+
+## Does a history rewrite remove notebook outputs from GitHub?
+
+No. It cleans the pull request's branch history, so nothing merged from it contains the outputs,
+but it does not erase data from GitHub: the original commits stay reachable by sha until GitHub
+removes unreachable objects. Cropshare also keeps a record of each rewrite under
+`refs/cropshare/audit/pr-<N>/<sha>` in the base repository, and its fix archive shows the removed
+outputs as deleted lines. Anyone who can read the repository can fetch it. The fix workflow
+deletes the record once the pull request has been closed for `history_rewrite_record_days` (30 by
+default), and `history_rewrite_notice: false` turns the record off. Treat anything sensitive that
+was pushed as leaked. See
+[History rewrite](history-rewrite.md#what-the-record-exposes).
+
 ## Why is the first run slow?
 
 pre-commit.ci keeps warm hook environments shared by all its users. Cropshare caches hook

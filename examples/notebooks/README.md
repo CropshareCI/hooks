@@ -46,10 +46,14 @@ Someone opens a pull request with two commits, each saving `analysis.ipynb` with
 1. The `pre-commit` job of the `cropshare` check runs nbstripout on every commit, fails, and hands
    the cleaned commits to the `autofix` job of the same run.
 2. The `autofix` job verifies them (same number of commits, same authors, dates and messages, only
-   `*.ipynb` files changed). It pushes one commit recording the fix archive under `.cropshare/`,
-   then force-pushes the cleaned commits over it. The pull request timeline shows "force-pushed
-   from [cropshare] record the autofix ..." as a record of what changed.
-3. The `cropshare/pre-commit` status on the new head turns green. No second CI run starts.
+   `*.ipynb` files changed), records the fix archive in a parentless commit under the hidden ref
+   `refs/cropshare/audit/pr-<N>/<old head>` (never on a branch), and force-pushes the cleaned
+   commits. The `cropshare/pre-commit` status turns green and no second CI run starts.
+3. The `cropshare fix` workflow comments on the pull request with what was rewritten and a link to
+   the recorded archive. The record is deleted once the pull request has been closed for
+   `history_rewrite_record_days` (30 by default).
+
+Set `history_rewrite_notice: false` under `ci:` to skip the record and the comment.
 
 For a pull request from a fork, the same happens in the `cropshare fix` workflow after the fork's
 check fails, and it needs a push token (see [tokens and security](../../docs/tokens-and-security.md)).

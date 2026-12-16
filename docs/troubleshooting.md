@@ -22,6 +22,7 @@ annotations on the workflow run or in a job's step summary.
 - [Fork fixes, comment commands or autoupdate never run](#fork-fixes-comment-commands-or-autoupdate-never-run)
 - [The required check never passes on fix commits](#the-required-check-never-passes-on-fix-commits)
 - [Autofix stops with "has moved past"](#autofix-stops-with-has-moved-past)
+- [No pull request comment after a history rewrite](#no-pull-request-comment-after-a-history-rewrite)
 
 ## The workflow fails to start after upgrading from v1
 
@@ -78,8 +79,8 @@ re-runs a failed fork check, the hooks job of that re-run lands on your runners.
 
 **Symptom.** After Cropshare pushes a fix commit, the pull request shows a **cropshare** run for the
 new commit marked as awaiting approval, and the Actions tab lists it with the status
-`action_required`. After a history rewrite there can be two, one for the audit commit and one for
-the new head.
+`action_required`. After a history rewrite there is one, for the new head; the record goes to a
+hidden ref, not a branch, so it adds no run.
 
 **Cause.** The fix was pushed with the workflow's `GITHUB_TOKEN`. GitHub does not run workflows for
 such pushes; it records the `pull_request` run but holds it instead.
@@ -338,3 +339,26 @@ run, only the `cropshare/pre-commit` status.
 pushes a fix for the commit that was checked.
 
 **Fix.** None needed. The new commits get their own check run and, if needed, their own fix.
+
+## No pull request comment after a history rewrite
+
+**Symptom.** A history rewrite was pushed, but the pull request has no "Cropshare rewrote the
+history of this pull request" comment.
+
+**Cause.** The comment is posted by the `notice` job of the fix workflow, not by the check run.
+Either:
+
+- the fix workflow is not installed, not on the default branch, or its `workflows:` line does not
+  match the check workflow's `name:`, so it never runs after the check;
+- the `notice` job ran and failed to post: it shows the warning "could not post the history
+  rewrite notice: ...", for example when `pull-requests: write` is missing from the fix workflow's
+  `permissions:`;
+- there is no record to comment on: the autofix job shows the warning "could not record the fix
+  archive under refs/cropshare/audit: ..." (its `GITHUB_TOKEN` lacks `contents: write`, or a git
+  error), or `history_rewrite_notice: false` is set in `ci:`.
+
+**Fix.** Install the [fix template](../templates/cropshare-fix.yml) as described in
+[Getting started](getting-started.md), keep its `permissions:`, and read the warning in the
+`notice` or `autofix` job. The next failed check or `cropshare autofix` comment on the pull request
+posts any missing comment, once per record. The rewrite itself is unaffected either way; see
+[History rewrite](history-rewrite.md#in-the-fix-workflow).

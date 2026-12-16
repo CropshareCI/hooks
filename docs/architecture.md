@@ -15,6 +15,7 @@ Python 3.11 or later).
 | `cropshare run` | `cropshare/hooks.py` | untrusted: executes hook code from the pull request |
 | `cropshare autofix` | `cropshare/autofix.py` | trusted: never executes repository code |
 | `cropshare fork`, `cropshare command` | `cropshare/commands.py` | trusted |
+| `cropshare notice`, `cropshare prune` | `cropshare/records.py` | trusted: comment on and expire history rewrite records |
 | `cropshare autoupdate` | `cropshare/autoupdate.py` | trusted: runs `pre-commit autoupdate`, which only clones hook repositories |
 | `cropshare config` | `cropshare/cli.py` | either |
 | Reusable workflows | `.github/workflows/check.yml`, `.github/workflows/fix.yml` | `check.yml`: untrusted `pre-commit` job, trusted `autofix` job; `fix.yml`: trusted |
@@ -25,13 +26,14 @@ Python 3.11 or later).
 
 | Module | Contents |
 | --- | --- |
-| `cli.py` | argparse parser for the six subcommands; `config` is implemented here, the others are imported lazily (`fork` calls `commands.fork_main`, the rest `<module>.main`). |
-| `config.py` | Constants (`CONFIG_FILE`, `UPDATE_BRANCH = "cropshare-update-config"`, `PATCH_FILE = "cropshare.patch"`, `META_FILE = "cropshare.json"`, `COMMAND_PREFIX`, default messages), the frozen `CIConfig` dataclass with `rewrites(path)` and `skip_env`, `parse_text` (upstream `pre_commit_ci_config.SCHEMA` plus `history_rewrite`) and `load`. |
+| `cli.py` | argparse parser for the eight subcommands; `config` is implemented here, the others are imported lazily (`fork` calls `commands.fork_main`, `notice` and `prune` call `records.notice_main` and `records.prune_main`, the rest `<module>.main`). |
+| `config.py` | Constants (`CONFIG_FILE`, `UPDATE_BRANCH = "cropshare-update-config"`, `PATCH_FILE = "cropshare.patch"`, `META_FILE = "cropshare.json"`, `COMMAND_PREFIX`, default messages), the frozen `CIConfig` dataclass with `rewrites(path)` and `skip_env`, `parse_text` (upstream `pre_commit_ci_config.SCHEMA` plus `history_rewrite`, `history_rewrite_notice`, `history_rewrite_record_days` and `changed_files_only`) and `load`. |
 | `ghactions.py` | Environment access, event payload, step outputs (heredoc form for multi-line values), step summary, `::error::` / `::warning::` / `::notice::` and log groups. All of them are no-ops or plain prints outside Actions. |
 | `github.py` | Minimal REST client on `urllib` with a pluggable transport: `get`, `post`, `patch`, `put`, `delete`, `paginate`, `file_at`, `clone_url`, `bot_identity`. |
 | `gitutil.py` | `git` wrapper (protocol v2, `core.hooksPath=/dev/null`, no terminal prompts, credential flags removed from error messages), token extraheader, `fetch_checkout`, `has_tracked_changes`, `diff_binary`, `apply_patch`, `commit`, `push`. |
 | `hooks.py` | `cropshare run`: local and Docker sandboxes, process execution with timeouts and output caps, fix files, history rewrite, summary, encoding the fix into the `fix` output. |
-| `autofix.py` | `cropshare autofix`: result status, fix decoding and validation, push target selection, rewrite verification, the audit commit, `apply()`. |
+| `autofix.py` | `cropshare autofix`: result status, fix decoding and validation, push target selection, rewrite verification, the parentless record under `refs/cropshare/audit` (`audit_path`, `audit_ref`, `audit_commit`, `record_audit`), `apply()`. |
+| `records.py` | `cropshare notice` and `cropshare prune`: listing history rewrite records with `ls-remote`, reading their trailers, the pull request comment with its `<!-- cropshare-rewrite-record <sha> -->` marker, `history_rewrite_record_days` from the default branch, expiry and deletion. |
 | `commands.py` | `cropshare command`: comment parsing, authorisation, the `autofix` hand-off and the `run` re-run. `cropshare fork`: the status for a passing fork check, and the fork pull request for a failed one. |
 | `autoupdate.py` | `cropshare autoupdate`: schedule check, `pre-commit autoupdate`, revision diff, update pull request lifecycle. |
 
@@ -81,10 +83,12 @@ pull_request / push / workflow_dispatch
    invalid branch name, and (unless `force`) when the head commit's author email is the bot's
    (loop guard).
 6. If the fix has a `rewrite` and the head configuration has `history_rewrite`, verifies and
-   applies it ([autofix job side](#history-rewrite-autofix-job)), creates the audit commit, pushes
-   the audit commit normally, then pushes the rewritten head with
-   `--force-with-lease=refs/heads/<ref>:<audit commit>`. A rejected rewrite logs a warning, resets
-   to `expected_sha` and falls through.
+   applies it ([autofix job side](#history-rewrite-autofix-job)). When `history_rewrite_notice` is
+   true, it pushes a parentless record commit to `refs/cropshare/audit/pr-<N>/<expected_sha>` in
+   the base repository (a failure is a warning). Then it pushes the rewritten head with
+   `--force-with-lease=refs/heads/<ref>:<expected_sha>`. The pull request comment comes later from
+   the fix workflow ([History rewrite records](#history-rewrite-records)). A rejected rewrite logs
+   a warning, resets to `expected_sha` and falls through.
 7. Otherwise `git apply --index` of `cropshare.patch`, commit with `autofix_commit_msg` as the bot,
    normal push. An empty result stops.
 8. If the push does not retrigger CI, posts `cropshare/pre-commit` on the new head: `success` when
@@ -221,7 +225,8 @@ With a rewrite:
 `remaining_patch` is `null` when the rewrite covers every fix. `pr` is `0` for runs that are not
 pull requests. `clean_after_fix` is the result of the second hook run on the fixed tree. Everything
 in the hand-over is untrusted input to the autofix job. The same zip, byte for byte, is what the
-audit commit records as `.cropshare/autofix-<sha12>.zip`.
+record commit holds as `.cropshare/autofix-<sha12>.zip` under
+`refs/cropshare/audit/pr-<N>/<old_head>`.
 
 ## `cropshare run`
 
@@ -231,7 +236,11 @@ Working directory: a checkout of the head commit (may be shallow).
    annotation, summary, `result=error`, exit 1. The workflows have no separate validation step.
 2. If `ci.submodules`: `git submodule update --init --recursive`.
 3. Install: `pre-commit install-hooks`.
-4. Run: `pre-commit run --all-files --show-diff-on-failure --color=always` with `SKIP`.
+4. Run: `pre-commit run --all-files --show-diff-on-failure --color=always` with `SKIP`. With
+   `ci.changed_files_only`, `hook_scope` replaces `--all-files` with
+   `--from-ref <merge base> --to-ref <head>`, the merge base of `--base-sha` and the head found as
+   for a rewrite; an empty or all-zero `--base-sha` gives a notice and a missing merge base a
+   warning, and both fall back to `--all-files`.
 5. If tracked files changed: save the patch and run the hooks again to compute `clean_after_fix`.
 6. With `--artifact-dir`: write `cropshare.patch`, attempt the history rewrite when its conditions
    hold, write `cropshare.json`.
@@ -297,10 +306,41 @@ remaining patch, and falls back to the plain patch.
 If any check fails (`RewriteRejected`), a warning is logged and a plain autofix commit is pushed
 instead.
 
-When the rewrite is accepted, `audit_commit` builds a commit on top of `old_head`, authored and
-committed by the bot, whose tree is `old_head`'s plus `.cropshare/autofix-<old_head[:12]>.zip` (the
-decoded hand-over), with the message `[cropshare] record the autofix for <sha12>` and a short body.
-It is pushed as a fast-forward, and the rewritten head is force-pushed with a lease on it.
+When the rewrite is accepted and `history_rewrite_notice` is true, `audit_commit` builds a commit
+with no parent, authored and committed by the bot, whose tree holds only
+`.cropshare/autofix-<old_head[:12]>.zip` (`audit_path`; the decoded hand-over). Its message is
+`[cropshare] record the history rewrite of #<N>`, a short body, and the trailers
+`Cropshare-Pull-Request`, `Cropshare-Old-Head`, `Cropshare-New-Head` and `Cropshare-Commits`.
+`record_audit` pushes it with `GITHUB_TOKEN` and `--force` to
+`refs/cropshare/audit/pr-<N>/<old_head>` (`audit_ref`) in the base repository, never to a branch;
+a `GitError` there is logged as a warning.
+
+The rewritten head is then force-pushed with `--force-with-lease=refs/heads/<ref>:<old_head>`, so
+a failed or racing push leaves the branch as it was and can never leave the record on it.
+
+`history_rewrite_notice: false` skips the record; the rewrite is pushed the same way. The autofix
+job posts no comment: that is done later by the fix workflow (see
+[History rewrite records](#history-rewrite-records)).
+
+### History rewrite records
+
+`records.py` works on the refs under `refs/cropshare/audit/`, listed with `git ls-remote`; a ref
+name gives the pull request number and the old head (`Record`).
+
+- `cropshare notice` (fix workflow job `notice`, `contents: read`, `pull-requests: write`): runs
+  after a `workflow_run` of a `pull_request` check that concluded `failure`, and after the
+  `comment autofix` re-run. `post_notices` lists the pull request's records, reads its issue
+  comments, and for each record whose marker `<!-- cropshare-rewrite-record <sha> -->` is not
+  there yet, fetches the record at depth 1 to read its trailers (`read_trailers`) and posts a
+  pull request comment (`notice_body`): marker, heads before and after, commit count, links to the
+  record commit and the archive blob, the ref, the retention from `record_days`, the reset
+  commands, and that the rewrite does not erase data from GitHub. Errors are warnings and exit 0.
+- `cropshare prune` (fix workflow job `prune records`, `contents: write`, `pull-requests: read`,
+  on `schedule` and `workflow_dispatch`): `record_days` reads `history_rewrite_record_days` from
+  the default branch's configuration (30 when it is missing or invalid). For each record,
+  `expired` is true when the pull request is gone (404), or is not open and has no `closed_at` or
+  was closed at least that many days ago; expired records are deleted with `git push` of an empty
+  source (`delete_record`). Other API errors and git errors exit 1.
 
 ## Configuration
 
@@ -310,9 +350,13 @@ so every pre-commit.ci key keeps its meaning: `autofix_commit_msg`, `autofix_prs
 messages are Cropshare-branded (`config.DEFAULT_AUTOFIX_COMMIT_MSG`,
 `config.DEFAULT_AUTOUPDATE_COMMIT_MSG`). `autoupdate_branch` cannot be `cropshare-update-config`.
 
-Cropshare extension: `history_rewrite: [glob, ...]` (a single string is accepted as a one-item
+Cropshare extensions: `history_rewrite: [glob, ...]` (a single string is accepted as a one-item
 list). `CIConfig.rewrites(path)` matches each pattern with `fnmatchcase` against the full path and
-against the file name. User documentation: [configuration.md](configuration.md),
+against the file name. `history_rewrite_notice: bool` (default `true`) controls the record and,
+through it, the notice comment after a rewrite. `history_rewrite_record_days: int` (default `30`,
+`0` or more, booleans rejected) is how long records of closed pull requests are kept.
+`changed_files_only: bool` (default `false`) makes the hooks job run on files changed since the
+merge base instead of all files. Any other type or value for these is a `ConfigError`. User documentation: [configuration.md](configuration.md),
 [history-rewrite.md](history-rewrite.md).
 
 ## Environment

@@ -33,7 +33,8 @@ git config --global user.email 'tests@cropshare.invalid'
 | --- | --- |
 | `tests/test_core.py` | configuration parsing and validation, step outputs, the REST client, bot identity, credentials hidden in git errors |
 | `tests/test_hooks.py` | `cropshare run`: pass, fixable and non-fixable failures, `skip`, timeouts, output caps, Docker argv, cache key, history rewrite and its fallbacks, running without a GitHub environment, the `fix` output and its size limit |
-| `tests/test_autofix.py` | `cropshare autofix`: plain fixes, result statuses, read-only tokens, every refusal path, forks in the check run and in the fix workflow, retrigger policies, loop guard, hostile zips, base64 and metadata, rewrite verification and tampering, the audit commit |
+| `tests/test_autofix.py` | `cropshare autofix`: plain fixes, result statuses, read-only tokens, every refusal path, forks in the check run and in the fix workflow, retrigger policies, loop guard, hostile zips, base64 and metadata, rewrite verification and tampering, the parentless record under a hidden ref and `history_rewrite_notice: false` |
+| `tests/test_records.py` | `cropshare notice` and `cropshare prune`: listing records and reading their trailers, one comment per record, no comment without records, expiry rules, pruning only expired records, the pull request from the `workflow_run` event, failures as warnings |
 | `tests/test_commands.py` | `cropshare command`: parsing, authorisation, the autofix hand-off, re-runs found by referenced workflow, held runs skipped, failure comments; `cropshare fork` |
 | `tests/test_autoupdate.py` | `cropshare autoupdate`: schedules, revision diffs, pull request body, open, refresh and close |
 | `tests/test_end_to_end.py` | the untrusted and trusted halves together |
@@ -45,8 +46,9 @@ The end-to-end tests publish a repository with a base commit and a two-commit pu
 local git server, run `cropshare run` exactly as the hooks job does (shallow fetch of the head,
 `--pr`, `--base-sha`, `--artifact-dir`), decode the `fix` step output, and call `autofix.apply`
 as the autofix job does. One test checks that a notebook history rewrite leaves every pull request
-commit with cleaned outputs, keeps subjects and authors, records one audit commit and posts a
-`success` status on the new head; the other checks a plain fix commit authored by
+commit with cleaned outputs, keeps subjects and authors, records one parentless commit under
+`refs/cropshare/audit/pr-<N>/<old head>` and on no branch, and posts a `success` status on the new
+head; the other checks a plain fix commit authored by
 `github-actions[bot]`.
 
 The CI workflow [`test.yml`](../.github/workflows/test.yml) runs the suite on pushes to `main`,
@@ -174,7 +176,8 @@ Scenarios to run before a release:
 | `autofix_prs: false`, then a `cropshare autofix` comment | no push until the comment; reaction on the comment, then a `comment autofix` run and a fix commit |
 | `cropshare run` comment | the latest check run for the head is re-run; held runs are skipped |
 | Comment from a user who is not a collaborator or the author | ignored |
-| `history_rewrite: ['*.ipynb']` with notebook outputs in several commits | an audit commit, then every commit rewritten with clean notebooks, same authors, dates and messages |
+| `history_rewrite: ['*.ipynb']` with notebook outputs in several commits | every commit rewritten with clean notebooks, same authors, dates and messages; no extra commit on the branch; the fix archive in a parentless commit under `refs/cropshare/audit/pr-<N>/<old head>` (`git ls-remote origin 'refs/cropshare/*'`); one **cropshare fix** `notice` comment on the pull request linking it, not repeated by later runs; one held "action required" run |
+| A closed pull request with a history rewrite record, then **cropshare fix** run by hand | with `history_rewrite_record_days: 0`, the `prune records` job deletes the record; records of open pull requests are kept |
 | A fix over 900,000 bytes encoded | warning in the hooks job, "too large" in the autofix summary, nothing pushed |
 | `retrigger: always` with the App | fix pushed as `<app-slug>[bot]`, a new check run on the fix commit |
 | Fork pull request with a fixable failure and maintainer edits allowed | the fork's run reports only; a **cropshare fix** run (`fork`, `fork autofix`) checks out the fork commit without the hook cache, posts `failure` and pushes the fix with the push token |

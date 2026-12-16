@@ -20,7 +20,7 @@ artifact-based autofix of version 1, so v1 templates must be replaced (see
 | [Getting started](getting-started.md) | Set up a repository in any organisation, step by step, and what the first run looks like. |
 | [Migrating from pre-commit.ci](migrating-from-pre-commit-ci.md) | What stays the same, what changes, how to switch over, and upgrading from v1. |
 | [Configuration](configuration.md) | Every `ci:` key, with its type, default and behaviour, and how validation errors appear. |
-| [History rewrite](history-rewrite.md) | Cleaning files such as notebooks in every commit of a pull request, and the audit commit. |
+| [History rewrite](history-rewrite.md) | Cleaning files such as notebooks in every commit of a pull request, the record under a hidden ref, the pull request comment, and when records expire. |
 | [Comment commands](comment-commands.md) | `cropshare autofix` and `cropshare run`: who can use them and what they do. |
 | [Autoupdate](autoupdate.md) | Scheduled hook updates: schedules, the update branch, the pull request and tokens. |
 | [Troubleshooting](troubleshooting.md) | Common problems, each with symptom, cause and fix. |

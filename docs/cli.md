@@ -5,7 +5,7 @@ The workflows install the `cropshare` Python package (console script `cropshare`
 can also be run by hand.
 
 ```text
-cropshare {config,run,autofix,autoupdate,fork,command} [options]
+cropshare {config,run,autofix,autoupdate,fork,notice,prune,command} [options]
 cropshare <subcommand> --help
 ```
 
@@ -15,6 +15,8 @@ cropshare <subcommand> --help
 | [`run`](#cropshare-run) | untrusted: executes hook code | `check.yml`, job `pre-commit`, step "Run hooks" |
 | [`autofix`](#cropshare-autofix) | trusted: never executes repository code | `check.yml`, job `autofix` |
 | [`fork`](#cropshare-fork) | trusted | `fix.yml`, job `fork` |
+| [`notice`](#cropshare-notice) | trusted | `fix.yml`, job `notice` |
+| [`prune`](#cropshare-prune) | trusted | `fix.yml`, job `prune records` |
 | [`command`](#cropshare-command) | trusted | `fix.yml`, job `command` |
 | [`autoupdate`](#cropshare-autoupdate) | trusted | `fix.yml`, job `autoupdate` |
 
@@ -27,19 +29,19 @@ argparse's status 2.
 
 | Variable | Read by | Meaning |
 | --- | --- | --- |
-| `CROPSHARE_TOKEN` | `autofix`, `fork`, `command`, `autoupdate` | API token. Wins over `GITHUB_TOKEN` when both are set. |
-| `GITHUB_TOKEN` | `autofix`, `fork`, `command`, `autoupdate` | API token when `CROPSHARE_TOKEN` is unset. In the workflows this is `github.token`; pushes made with it start no new workflow runs. |
+| `CROPSHARE_TOKEN` | `autofix`, `fork`, `notice`, `prune`, `command`, `autoupdate` | API token. Wins over `GITHUB_TOKEN` when both are set. |
+| `GITHUB_TOKEN` | `autofix`, `fork`, `notice`, `prune`, `command`, `autoupdate` | API token when `CROPSHARE_TOKEN` is unset. In the workflows this is `github.token`; pushes made with it start no new workflow runs. |
 | `CROPSHARE_PUSH_TOKEN` | `autofix` (name changeable with `--push-token-env`), `autoupdate` (fixed name) | Optional GitHub App installation token or PAT used to push to forks, to retrigger CI, and for autoupdate pull requests. |
 | `CROPSHARE_FIX` | `autofix` (name changeable with `--fix-env`) | The fix handed over by `cropshare run`: its `fix` output. |
 | `CROPSHARE_FIX_TOO_LARGE` | `autofix` | `true` when `cropshare run` left the fix out because it was too large; only changes the message. |
-| `GITHUB_REPOSITORY` | `autofix`, `fork`, `command`, `autoupdate` | `owner/repo` the command acts on. `autoupdate` exits 1 without it. |
-| `GITHUB_API_URL` | `autofix`, `fork`, `command`, `autoupdate` | Default `https://api.github.com`. |
-| `GITHUB_SERVER_URL` | `autofix`, `fork`, `command`, `autoupdate` | Default `https://github.com`. Used for clone and push URLs, run links and compare links. |
+| `GITHUB_REPOSITORY` | `autofix`, `fork`, `notice`, `prune`, `command`, `autoupdate` | `owner/repo` the command acts on. `autoupdate` exits 1 without it. |
+| `GITHUB_API_URL` | `autofix`, `fork`, `notice`, `prune`, `command`, `autoupdate` | Default `https://api.github.com`. |
+| `GITHUB_SERVER_URL` | `autofix`, `fork`, `notice`, `prune`, `command`, `autoupdate` | Default `https://github.com`. Used for clone and push URLs, run links, record links and compare links. |
 | `GITHUB_EVENT_NAME` | `autofix`, `fork`, `command`, `autoupdate` | `autofix` never pushes to forks during `pull_request`; `fork` acts only on `workflow_run`; `command` acts only on `issue_comment`; `autoupdate` treats `workflow_dispatch` as `--force`. |
-| `GITHUB_EVENT_PATH` | `fork`, `command` | The event payload: the `workflow_run` object, or the comment and issue. |
+| `GITHUB_EVENT_PATH` | `fork`, `notice`, `command` | The event payload: the `workflow_run` object, or the comment and issue. `notice` reads it only without `--pr`. |
 | `GITHUB_RUN_ID` | `autofix` | Builds the status link to the current run when `--run-url` is empty. |
 | `GITHUB_OUTPUT` | all | Step outputs are appended here. Unset means outputs are dropped. |
-| `GITHUB_STEP_SUMMARY` | `run`, `autofix`, `fork`, `command`, `autoupdate` | The Markdown summary is appended here. Unset means no summary. |
+| `GITHUB_STEP_SUMMARY` | `run`, `autofix`, `fork`, `notice`, `prune`, `command`, `autoupdate` | The Markdown summary is appended here. Unset means no summary. |
 | `PRE_COMMIT_HOME` | `run` | Hook environment cache. Default `~/.cache/cropshare/pre-commit`. |
 
 Messages for the Actions log are printed as workflow commands (`::error::`, `::warning::`,
@@ -53,6 +55,8 @@ Messages for the Actions log are printed as workflow commands (`::error::`, `::w
 | `run` | `result`, `fixable`, `rewrite`, `fix`, `fix_too_large` |
 | `autofix` | `pushed`, `sha`, `rewritten` |
 | `fork` | `pr`, `head_sha`, `base_sha` |
+| `notice` | `posted` |
+| `prune` | `deleted` |
 | `command` | `command`, and for `autofix` also `pr`, `head_sha`, `base_sha` |
 | `autoupdate` | `updated`, `pr` |
 
@@ -62,10 +66,11 @@ delimiter.
 ## `cropshare config`
 
 Validates `.pre-commit-config.yaml` with the upstream pre-commit.ci schema (`pre-commit-ci-config`)
-plus the Cropshare `history_rewrite` key, and exports the resolved `ci:` settings as step outputs.
-The workflows do not call it: `cropshare run` performs the same validation and reports a bad
-configuration as `result=error`. Use it to validate before pushing, or as a step in another CI
-system.
+plus the Cropshare `history_rewrite`, `history_rewrite_notice`, `history_rewrite_record_days` and
+`changed_files_only` keys, and exports the resolved `ci:` settings below as step outputs (the last
+three are validated but not exported). The workflows do not call it: `cropshare run`
+performs the same validation and reports a bad configuration as `result=error`. Use it to validate
+before pushing, or as a step in another CI system.
 
 | Flag | Default | Meaning |
 | --- | --- | --- |
@@ -83,8 +88,10 @@ system.
 | `history_rewrite` | patterns joined with `,` |
 
 Prints `<path>: ok` and exits 0 when valid. On a missing file, invalid YAML, a schema error, a
-reserved `autoupdate_branch` or a malformed `history_rewrite`, it prints an `::error::` line and
-exits 1. The keys themselves are described in [configuration.md](configuration.md).
+reserved `autoupdate_branch`, a malformed `history_rewrite`, a `history_rewrite_notice` or
+`changed_files_only` that is not a boolean, or a `history_rewrite_record_days` that is not a whole
+number of 0 or more, it prints an `::error::` line and exits 1. The keys
+themselves are described in [configuration.md](configuration.md).
 
 ## `cropshare run`
 
@@ -99,7 +106,7 @@ directory.
 | `--docker` | `docker` | Container CLI executable for `--sandbox docker`. |
 | `--artifact-dir` | `''` | Directory to write the fix files to. Empty writes nothing, never attempts a history rewrite and leaves the `fix` output empty. A relative path is resolved against the checkout. The name is kept from v1; nothing is uploaded. |
 | `--pr` | `0` | Pull request number recorded in `cropshare.json`. History rewrite is only attempted when it is non-zero. |
-| `--base-sha` | `''` | Pull request base commit. Required for a history rewrite. |
+| `--base-sha` | `''` | Pull request base commit, or for a push the commit before it. Required for a history rewrite, and the starting point for `ci.changed_files_only`. An empty or all-zero sha means no base. |
 | `--install-timeout` | `900` | Seconds for `pre-commit install-hooks`. `0` or less means no limit. |
 | `--run-timeout` | `900` | Seconds for each `pre-commit run`. `0` or less means no limit. |
 
@@ -110,7 +117,11 @@ What it does:
 3. Runs `pre-commit install-hooks`.
 4. Runs `pre-commit run --all-files --show-diff-on-failure --color=always` with `SKIP` set to
    `ci.skip` (any `SKIP` already in the environment is replaced) and `PRE_COMMIT_COLOR=always`.
-   Without a sandbox, `pre-commit` comes from `PATH`, falling back to `python -m pre_commit`.
+   Without a sandbox, `pre-commit` comes from `PATH`, falling back to `python -m pre_commit`. When
+   `ci.changed_files_only` is true, it finds the merge base of `--base-sha` and `HEAD` (deepening a
+   shallow clone from `origin`) and runs `--from-ref <merge base> --to-ref HEAD` instead of
+   `--all-files`; with no usable `--base-sha` or no merge base it prints a notice or warning and
+   checks all files.
 5. If tracked files now differ from `HEAD`, saves `git diff --binary HEAD` and runs the hooks a
    second time to learn whether everything passes once the fixes are applied.
 6. With `--artifact-dir`, writes the fix files and, when the conditions hold, the history
@@ -164,6 +175,8 @@ Things to know:
   `PRE_COMMIT_HOME=~/.cache/pre-commit` to share environments with your local pre-commit.
 - To see the fix files the hooks job would hand over, pass a directory outside the checkout:
   `cropshare run --artifact-dir /tmp/cropshare-fix`.
+- With `changed_files_only: true`, pass `--base-sha "$(git merge-base origin/main HEAD)"` to
+  check only your changes; without it, all files are checked.
 - To try a history rewrite, also pass `--pr 1 --base-sha "$(git merge-base origin/main HEAD)"`.
   The rewrite fetches missing history from the remote named `origin`, works in a temporary
   worktree under `.git/cropshare-rewrite`, and never moves your branches; the result is only in
@@ -245,6 +258,47 @@ takes no flags.
 | `base_sha` | its base commit, or empty |
 
 API errors fail the command.
+
+## `cropshare notice`
+
+Trusted. Comments on a pull request about its
+[history rewrite](history-rewrite.md#in-the-fix-workflow) records.
+
+| Flag | Default | Meaning |
+| --- | --- | --- |
+| `--pr` | `0` | Pull request number. `0` takes the first pull request of the `workflow_run` event. |
+
+1. Without a pull request number, prints the notice "no pull request to comment on" and exits 0.
+2. Lists the records of that pull request with `git ls-remote` of
+   `refs/cropshare/audit/pr-<N>/*` in the repository. Without records it posts nothing.
+3. Reads the pull request's comments, and reads `history_rewrite_record_days` from the default
+   branch's configuration (30 when it is missing or invalid).
+4. For each record whose marker `<!-- cropshare-rewrite-record <record sha> -->` is not in a comment
+   yet, fetches the record commit to read its `Cropshare-*` trailers and posts a pull request
+   comment: the marker, the heads before and after, the number of rewritten commits, links to the
+   record commit and to the archive blob, the ref, how long the record is kept, the commands to
+   reset a local checkout, and that the rewrite does not erase data from GitHub. Needs
+   `pull-requests: write`.
+5. Sets `posted` to the number of comments posted and, when it is not zero, writes a summary.
+
+API and git errors only print the warning "could not post the history rewrite notice: ...".
+Exit status: always 0.
+
+## `cropshare prune`
+
+Trusted. Deletes expired history rewrite records. It takes no flags.
+
+1. Reads `history_rewrite_record_days` from the default branch's configuration (30 when it is
+   missing or invalid, with a warning when it cannot be read or is invalid).
+2. Lists every ref under `refs/cropshare/audit/` with `git ls-remote`.
+3. For each record, reads its pull request from the API. It deletes the ref (`git push` of an empty
+   source) when the pull request does not exist (404), or is closed or merged and was closed at
+   least that many days ago. Records of open pull requests are kept. Needs `contents: write` and
+   `pull-requests: read`.
+4. Sets `deleted` and writes a summary with the numbers deleted and kept.
+
+Exit status: 0, or 1 with an error annotation ("pruning history rewrite records failed: ...") on
+API or git errors.
 
 ## `cropshare command`
 

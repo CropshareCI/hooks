@@ -109,13 +109,13 @@ jobs:
 
 | Line | Why |
 | --- | --- |
-| `workflow_run: workflows: [cropshare] types: [completed]` | Starts the `fork` job after every completed run of the workflow named `cropshare`. It only acts on runs for fork pull requests that concluded `success` (it posts the status) or `failure` (it starts a re-run). |
-| `issue_comment: types: [created]` | Starts the `command` job for `cropshare autofix` and `cropshare run` comments. Comments on issues are filtered out by the job condition. |
-| `schedule: cron: '17 6 * * 1'` | Starts the `autoupdate` job every Monday at 06:17 UTC. `autoupdate_schedule: monthly` or `quarterly` is enforced by the command, which skips runs that are not due (see [autoupdate.md](autoupdate.md)). |
-| `workflow_dispatch:` | Runs `autoupdate` by hand. A manual run ignores `autoupdate_schedule`. |
+| `workflow_run: workflows: [cropshare] types: [completed]` | Starts the `fork` job after every completed run of the workflow named `cropshare`. It only acts on runs for fork pull requests that concluded `success` (it posts the status) or `failure` (it starts a re-run). After any failed pull request check, the `notice` job comments on a history rewrite if one was made. |
+| `issue_comment: types: [created]` | Starts the `command` job for `cropshare autofix` and `cropshare run` comments, and after an `autofix` re-run the `notice` job. Comments on issues are filtered out by the job condition. |
+| `schedule: cron: '17 6 * * 1'` | Starts the `autoupdate` and `prune` jobs every Monday at 06:17 UTC. `prune` deletes expired [history rewrite records](history-rewrite.md#in-the-fix-workflow). `autoupdate_schedule: monthly` or `quarterly` is enforced by the command, which skips runs that are not due (see [autoupdate.md](autoupdate.md)). |
+| `workflow_dispatch:` | Runs `autoupdate` and `prune` by hand. A manual run ignores `autoupdate_schedule`. |
 | `permissions:` | The union of what the jobs in `fix.yml` request. A called workflow can only lower the permissions its caller grants, so every scope a job asks for must be granted here or the workflow fails to start. Each job then narrows it (see [fix.yml jobs](#jobs-1)). |
 | `runs-on`, `runner-group`, `runner-labels` | Where the `pre-commit` job of a re-run (fork fix or `cropshare autofix` comment) runs. This workflow sees your variables even for forks, so fork code runs on these runners in a re-run. |
-| `fix-runs-on`, `fix-runner-group`, `fix-runner-labels` | Where the trusted jobs run: `fork`, `command`, `autoupdate`, and the `autofix` job of a re-run. |
+| `fix-runs-on`, `fix-runner-group`, `fix-runner-labels` | Where the trusted jobs run: `fork`, `command`, `notice`, `prune`, `autoupdate`, and the `autofix` job of a re-run. |
 | `secrets:` | Maps your repository or organisation secrets to the three optional secrets of `fix.yml`. |
 
 If you changed `image`, `sandbox` or `sandbox-image` in `cropshare.yml`, set `check-image`,
@@ -226,7 +226,8 @@ Steps:
    [cache key](#cache-key) below. Skipped when `head-sha` is set, that is in the fix workflow's
    re-runs, so fork code never sees the default branch's cache.
 5. **Run hooks** (`id: run`). `cropshare run` with `--pr` (`inputs.pr`, else the pull request
-   number, else `0`), `--base-sha` (`inputs.base-sha`, else the pull request base, else empty),
+   number, else `0`), `--base-sha` (`inputs.base-sha`, else the pull request base, else
+   `github.event.before`, the commit before a push, else empty),
    `--artifact-dir "$CROPSHARE_ARTIFACT_DIR"`, `--sandbox`, `--image` (from `sandbox-image`),
    `--install-timeout` and `--run-timeout`. It sets `GIT_CONFIG_COUNT=1`,
    `GIT_CONFIG_KEY_0=safe.directory`, `GIT_CONFIG_VALUE_0=*` so git trusts the workspace when the
@@ -438,6 +439,31 @@ the comment. See [comment-commands.md](comment-commands.md).
 | `permissions` | `contents: write`, `statuses: write`, `pull-requests: read` |
 | Calls | `check.yml` at the same version |
 | With | as for `fork-fix`, but with `retrigger: ${{ inputs.retrigger }}` and `force-autofix: true` |
+
+**`notice`**
+
+| | |
+| --- | --- |
+| Needs | `fork`, `fork-fix`, `command`, `comment-autofix`; runs with `always()` once they have finished or been skipped |
+| Runs when | the event is a `workflow_run` of a `pull_request` run that concluded `failure` (same-repository or fork), or the comment command was `autofix` |
+| `permissions` | `contents: read`, `pull-requests: write` |
+| Last step | **Explain history rewrites**: `cropshare notice --pr <N>`, with the number from `fork`, else `command`, else the `workflow_run` event's first pull request |
+
+It posts one pull request comment per [history rewrite record](history-rewrite.md#in-the-fix-workflow)
+that has none yet, so a run without a rewrite posts nothing. It only runs after a failed check,
+because a rewrite only happens after one. Failures are warnings; the job does not fail.
+
+**`prune`** (display name `prune records`)
+
+| | |
+| --- | --- |
+| Runs when | `github.event_name == 'schedule' \|\| github.event_name == 'workflow_dispatch'` |
+| `permissions` | `contents: write`, `pull-requests: read` |
+| Last step | **Delete expired history rewrite records**: `cropshare prune` |
+
+Deletes the history rewrite records of pull requests closed for at least
+[`history_rewrite_record_days`](configuration.md#history_rewrite_record_days), and of pull requests
+that no longer exist. With the template's weekly schedule, records are pruned once a week.
 
 **`autoupdate`**
 

@@ -41,7 +41,7 @@ curl -fsSL -o .github/workflows/cropshare-fix.yml \
 | File | Workflow name | Triggers | Does |
 | --- | --- | --- | --- |
 | `cropshare.yml` | `cropshare` | `pull_request`, `push` to `main` or `master`, `workflow_dispatch` | Runs the hooks in a read-only job, then posts the `cropshare/pre-commit` status and pushes fixes to same-repository pull requests from a separate job. |
-| `cropshare-fix.yml` | `cropshare fix` | `workflow_run` of `cropshare`, `issue_comment`, weekly `schedule`, `workflow_dispatch` | Fixes fork pull requests whose check failed, handles comment commands, runs autoupdate. |
+| `cropshare-fix.yml` | `cropshare fix` | `workflow_run` of `cropshare`, `issue_comment`, weekly `schedule`, `workflow_dispatch` | Fixes fork pull requests whose check failed, handles comment commands, comments on history rewrites and deletes their expired records, runs autoupdate. |
 
 The check template, as shipped:
 

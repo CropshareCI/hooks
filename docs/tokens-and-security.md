@@ -12,6 +12,8 @@ and the job that can write never runs the code.
 | `autofix` | `check.yml`, same triggers | no | `GITHUB_TOKEN` with `contents: write`, `statuses: write`, `pull-requests: read`; optional push token | push token or App (empty in a fork's own run) |
 | `fork` | `fix.yml`, from `workflow_run` | no | `GITHUB_TOKEN` with `pull-requests: read` | none used |
 | `command` | `fix.yml`, from `issue_comment` | no | `GITHUB_TOKEN` with `actions: write`, `contents: read`, `issues: write`, `pull-requests: write` | none used |
+| `notice` | `fix.yml`, from `workflow_run` after a failed pull request check, or after a `cropshare autofix` comment re-run | no | `GITHUB_TOKEN` with `contents: read`, `pull-requests: write` | none used |
+| `prune` | `fix.yml`, from `schedule` or `workflow_dispatch` | no | `GITHUB_TOKEN` with `contents: write`, `pull-requests: read` | none used |
 | `autoupdate` | `fix.yml`, from `schedule` or `workflow_dispatch` | no (see below) | `GITHUB_TOKEN` with `contents: write`, `pull-requests: write`; optional push token | push token or App |
 
 **The hooks job is untrusted.** The hooks are whatever the checked commit's
@@ -76,8 +78,9 @@ The commit that was checked is confirmed from independent sources before anythin
    name must be a valid ref name.
 5. The commit fetched into the temporary clone must be that commit.
 6. A plain fix is a normal, non-force push, so it fails if the branch moved meanwhile. A
-   rewritten history is pushed after the [audit commit](history-rewrite.md#in-the-autofix-job-trusted)
-   with `--force-with-lease=refs/heads/<branch>:<audit commit>`.
+   rewritten history is pushed with `--force-with-lease=refs/heads/<branch>:<original head>`, so
+   it fails if the branch moved meanwhile. The [history rewrite record](#history-rewrite-record)
+   goes to a hidden ref, never to the branch, so a failed or racing push cannot leave it there.
 
 **Configuration** (`autofix_prs`, `autofix_commit_msg`, `history_rewrite`) is read through the
 API from `.pre-commit-config.yaml` at the checked commit, never from the fix.
@@ -91,7 +94,7 @@ logged and replaced by a plain fix commit.
 
 | Token | Where it comes from | Used for | Pushes start CI |
 | --- | --- | --- | --- |
-| `GITHUB_TOKEN` | `github.token` in each job | API calls, statuses, re-runs, reactions and comments; pushes to same-repository pull requests with `retrigger: never` | no |
+| `GITHUB_TOKEN` | `github.token` in each job | API calls, statuses, re-runs, reactions and comments, including the history rewrite notice; pushes to same-repository pull requests with `retrigger: never`; pushing and deleting history rewrite records under `refs/cropshare/audit` in the base repository | no |
 | GitHub App installation token | `actions/create-github-app-token` from `CROPSHARE_APP_CLIENT_ID` and `CROPSHARE_APP_PRIVATE_KEY` | pushes to forks, retriggering pushes, autoupdate push and pull request | yes |
 | Personal access token | `CROPSHARE_PUSH_TOKEN` | same as the App token, when no App is configured | yes |
 
@@ -235,6 +238,39 @@ Recommendations for repositories that accept fork pull requests:
   which keeps hook processes in separate, network-less containers.
 - If none of this fits, set `fork-autofix: false` and let contributors apply fixes themselves.
 
+## History rewrite record
+
+After an accepted [history rewrite](history-rewrite.md), and unless
+`history_rewrite_notice: false` is set:
+
+| Step | Job and token | Permission | What it writes |
+| --- | --- | --- | --- |
+| Record | `autofix` job of the check run (or of the fix workflow's re-run), `GITHUB_TOKEN` | `contents: write`, already in the check template | a parentless commit holding only `.cropshare/autofix-<sha12>.zip`, the exact fix archive, force-pushed to the hidden ref `refs/cropshare/audit/pr-<N>/<original head sha>` |
+| Notice | `notice` job of the fix workflow, `GITHUB_TOKEN` | `pull-requests: write`, already in the fix template | one pull request comment per record, marked with `<!-- cropshare-rewrite-record <sha> -->` |
+| Expiry | `prune records` job of the fix workflow, weekly and on `workflow_dispatch`, `GITHUB_TOKEN` | `contents: write` and `pull-requests: read` | deletes records of pull requests closed for at least `history_rewrite_record_days` (default 30) or gone |
+
+The record and the notice are best effort: a failure is logged as a warning and the rewrite goes
+ahead.
+
+**What the record contains.** The record has no parent, so it does not keep the original commits
+reachable. But the archive's `cropshare.patch` is a diff against the original head, so for a
+notebook rewrite it contains the removed outputs as deleted lines. Until the record expires or is
+deleted, it holds what the rewrite removed.
+
+**Who can read it.** The hidden ref lives in the base repository, also for fork pull requests.
+Anyone with read access to the repository can list it with `git ls-remote`, fetch it, or open the
+record commit's URL; for a public repository, that is everyone. It is not shown as a branch.
+
+**How long it stays.** Records of open pull requests are kept. After a pull request is closed or
+merged, the `prune records` job deletes its records once `history_rewrite_record_days` have passed,
+on its next scheduled run; with `0`, on the first run after closing. Anyone with write access can
+delete one earlier (`git push origin --delete refs/cropshare/audit/pr-<N>/<sha>`). Without the fix
+workflow, nothing deletes them. GitHub may keep the objects for a while after the ref is deleted.
+
+**What the rewrite does not do.** It cleans the branch history; it does not erase data from GitHub.
+The original commits were on GitHub before the hooks ran and stay reachable by sha until GitHub
+removes unreachable objects. Treat anything sensitive that was pushed in a pull request as leaked.
+
 ## Loop guard
 
 Before applying a fix, the autofix job compares the author email of the pull request's head commit
@@ -260,9 +296,9 @@ with a git error or stops with "has moved past".
 
 The hooks job's `actions/checkout` keeps its default `persist-credentials: true`, which stores the
 job's `GITHUB_TOKEN` in the checkout's git configuration, where hook code can read it. It is kept
-because the job itself fetches from `origin` after checkout: a history rewrite deepens the shallow
-clone to the merge base, and `submodules: true` clones submodules, both of which need credentials
-on private repositories.
+because the job itself fetches from `origin` after checkout: a history rewrite and
+`changed_files_only: true` deepen the shallow clone to the merge base, and `submodules: true` clones
+submodules, all of which need credentials on private repositories.
 
 The token has `contents: read` only and stops working when the job ends. On a public repository it
 grants nothing beyond what is already public. With `sandbox: docker` the install phase never sees

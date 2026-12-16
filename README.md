@@ -23,7 +23,10 @@ runners**, selected by label or runner group.
 - **Isolation.** The job that runs hook code has a read-only token and no secrets. The job that
   pushes never runs repository code. Hooks can run in a Docker sandbox without network access.
 - **History rewrite.** A Cropshare extension, `history_rewrite`, cleans files such as notebooks in
-  every commit of a pull request instead of adding a fix commit on top.
+  every commit of a pull request instead of adding a fix commit on top. The exact fix is recorded
+  under a hidden ref, never on a branch, a pull request comment explains the rewrite, and the record
+  is deleted 30 days (`history_rewrite_record_days`) after the pull request closes;
+  `history_rewrite_notice: false` turns off the record and the comment.
 
 ## Quick start
 
