@@ -15,6 +15,11 @@ runs:
           rm -rf "$venv"
           python3 -m virtualenv "$venv"
         fi
-        "$venv/bin/python" -m pip install --quiet --disable-pip-version-check "${source_dir}[hooks]"
+        extras="[hooks]"
+        if command -v pre-commit > /dev/null 2>&1; then
+          echo "using the pre-commit already on PATH: $(command -v pre-commit)"
+          extras=""
+        fi
+        "$venv/bin/python" -m pip install --quiet --disable-pip-version-check "${source_dir}${extras}"
         echo "$venv/bin" >> "$GITHUB_PATH"
         "$venv/bin/cropshare" --help > /dev/null
