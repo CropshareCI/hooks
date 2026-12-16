@@ -3,17 +3,29 @@
 Releases are published as immutable GitHub releases: a `vX.Y.Z` tag never moves. The major tag
 `vX` follows the latest `vX.Y.Z`.
 
-## 1.0.1 (2026-12-16)
+## 2.0.0 (2026-12-16)
 
-Documentation and examples only; the workflows and the `cropshare` package behave as in 1.0.0.
+Breaking: replace both workflow files with the new templates and reference `@v2`. The check
+template now needs `contents: write` and `statuses: write`, because the check run pushes fixes
+itself.
 
-- Full documentation under [`docs/`](docs/index.md): getting started, migrating from pre-commit.ci,
-  configuration, history rewrite, comment commands, autoupdate, troubleshooting and FAQ guides, plus
-  workflow, runner, CLI, tokens and security, architecture and development references.
-- [`examples/notebooks/`](examples/notebooks/README.md) is now a complete, ready-to-copy notebook
-  setup: workflows, nbstripout with `history_rewrite`, and a sample notebook stored without outputs.
-- Tests check that the example configurations validate and that the example workflows match the
-  templates.
+- No artifacts. The hooks job hands the fix to a trusted `autofix` job in the same run through job
+  outputs; that job never runs repository code, verifies the fix and pushes it.
+- Same-repository pull requests are fixed inside the check run. Fork pull requests are re-checked by
+  the fix workflow, whose hooks job stays read-only without secrets, and pushed with the push token.
+- `cropshare autofix` comments re-run the check with autofix forced instead of looking for a stored
+  artifact.
+- History rewrites first push a commit that records the exact fix archive under `.cropshare/`, then
+  force-push the rewritten history over it, so the pull request timeline keeps a record.
+- Runner groups: `runner-group` / `runner-labels` and `fix-runner-group` / `fix-runner-labels`
+  inputs, set from the `CROPSHARE_RUNNER_GROUP`, `CROPSHARE_RUNNER_LABELS`,
+  `CROPSHARE_FIX_RUNNER_GROUP` and `CROPSHARE_FIX_RUNNER_LABELS` variables.
+- Workflow names no longer matter to `cropshare run`: it finds the check run by the reusable
+  workflow it calls, and skips runs held for approval.
+- `@v2.0.0` (or the release commit) now pins the Python code as well as the workflows: release
+  commits point their internal references at their own tag.
+- Full documentation under [`docs/`](docs/index.md) and a complete notebook example in
+  [`examples/notebooks/`](examples/notebooks/README.md).
 
 ## 1.0.0 (2026-12-16)
 

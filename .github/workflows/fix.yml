@@ -43,6 +43,10 @@ on:
         description: Image for the docker sandbox of that hooks job.
         type: string
         default: ghcr.io/pre-commit-ci/runner-image:latest-full
+      fork-autofix:
+        description: Re-check failed fork pull requests with write access and push their fixes with the push token. The re-run checks out fork code from a workflow_run workflow, in a read-only job without secrets.
+        type: boolean
+        default: true
       workflow:
         description: Optional file name of the check workflow for cropshare run. Empty finds the check run for the commit by the reusable workflow it calls.
         type: string
@@ -76,6 +80,7 @@ jobs:
   fork:
     name: fork
     if: >-
+      inputs.fork-autofix &&
       github.event_name == 'workflow_run' &&
       github.event.workflow_run.event == 'pull_request' &&
       github.event.workflow_run.conclusion == 'failure' &&
