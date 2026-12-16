@@ -4,6 +4,7 @@ import argparse
 import urllib.parse
 from typing import Any
 
+from cropshare import autofix
 from cropshare import config
 from cropshare import ghactions
 from cropshare.github import GitHub
@@ -159,10 +160,15 @@ def fork_main(args: argparse.Namespace) -> int:
     if not head_repo or head_repo.lower() == repo.lower():
         ghactions.notice("same-repository pull requests are fixed inside the check run")
         return 0
+    gh = GitHub.from_env()
+    if run.get("conclusion") == "success":
+        head_sha = run.get("head_sha") or ""
+        autofix.post_status(gh, repo, head_sha, "success", "pre-commit hooks passed", run.get("html_url") or "")
+        ghactions.notice(f"posted {autofix.STATUS_CONTEXT} success for the fork check at {head_sha}")
+        return 0
     if run.get("conclusion") != "failure":
         ghactions.notice(f"the fork check concluded {run.get('conclusion') or 'unknown'}; nothing to fix")
         return 0
-    gh = GitHub.from_env()
     pull = find_fork_pull(gh, repo, run)
     if pull is None:
         ghactions.notice(f"no open pull request from {head_repo} at {run.get('head_sha')}")

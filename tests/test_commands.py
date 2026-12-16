@@ -279,7 +279,7 @@ def test_fork_check_failure_is_resolved(tmp_path: Path, monkeypatch: pytest.Monk
     "event",
     [
         workflow_run_event(REPO),
-        workflow_run_event("contributor/repo", conclusion="success"),
+        workflow_run_event("contributor/repo", conclusion="cancelled"),
         workflow_run_event("contributor/repo", event="push"),
         workflow_run_event("someone-else/repo"),
     ],
@@ -287,3 +287,12 @@ def test_fork_check_failure_is_resolved(tmp_path: Path, monkeypatch: pytest.Monk
 def test_fork_resolution_ignores_other_runs(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, event: dict[str, Any]) -> None:
     values = run_fork(tmp_path, monkeypatch, fork_pull_fake(), event)
     assert values == {"pr": "", "head_sha": "", "base_sha": ""}
+
+
+def test_passing_fork_check_gets_a_status(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    fake = fork_pull_fake()
+    fake.accept_writes(REPO)
+    values = run_fork(tmp_path, monkeypatch, fake, workflow_run_event("contributor/repo", conclusion="success"))
+    assert values == {"pr": "", "head_sha": "", "base_sha": ""}
+    posted = [(c.params["sha"], c.json["state"]) for c in fake.requests("POST", f"repos/{REPO}/statuses/{{sha}}")]
+    assert posted == [(HEAD, "success")]

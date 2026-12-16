@@ -47,6 +47,14 @@ on:
         description: Re-check failed fork pull requests with write access and push their fixes with the push token. The re-run checks out fork code from a workflow_run workflow, in a read-only job without secrets.
         type: boolean
         default: true
+      install-timeout:
+        description: Seconds allowed for installing hook environments in that hooks job.
+        type: number
+        default: 900
+      run-timeout:
+        description: Seconds allowed for running the hooks in that hooks job.
+        type: number
+        default: 900
       workflow:
         description: Optional file name of the check workflow for cropshare run. Empty finds the check run for the commit by the reusable workflow it calls.
         type: string
@@ -83,11 +91,12 @@ jobs:
       inputs.fork-autofix &&
       github.event_name == 'workflow_run' &&
       github.event.workflow_run.event == 'pull_request' &&
-      github.event.workflow_run.conclusion == 'failure' &&
+      (github.event.workflow_run.conclusion == 'failure' || github.event.workflow_run.conclusion == 'success') &&
       github.event.workflow_run.head_repository.full_name != github.repository
     runs-on: ${{ inputs.fix-runner-group != '' && fromJSON(inputs.fix-runner-labels != '' && format('{{"group":{0},"labels":{1}}}', toJSON(inputs.fix-runner-group), startsWith(inputs.fix-runner-labels, '[') && inputs.fix-runner-labels || toJSON(inputs.fix-runner-labels)) || format('{{"group":{0}}}', toJSON(inputs.fix-runner-group))) || fromJSON(inputs.fix-runs-on) }}
     permissions:
       pull-requests: read
+      statuses: write
     outputs:
       pr: ${{ steps.resolve.outputs.pr }}
       head-sha: ${{ steps.resolve.outputs.head_sha }}
@@ -124,6 +133,8 @@ jobs:
       image: ${{ inputs.check-image }}
       sandbox: ${{ inputs.sandbox }}
       sandbox-image: ${{ inputs.sandbox-image }}
+      install-timeout: ${{ inputs.install-timeout }}
+      run-timeout: ${{ inputs.run-timeout }}
       retrigger: always
       pr: ${{ fromJSON(needs.fork.outputs.pr) }}
       head-sha: ${{ needs.fork.outputs.head-sha }}
@@ -184,6 +195,8 @@ jobs:
       image: ${{ inputs.check-image }}
       sandbox: ${{ inputs.sandbox }}
       sandbox-image: ${{ inputs.sandbox-image }}
+      install-timeout: ${{ inputs.install-timeout }}
+      run-timeout: ${{ inputs.run-timeout }}
       retrigger: ${{ inputs.retrigger }}
       pr: ${{ fromJSON(needs.command.outputs.pr) }}
       head-sha: ${{ needs.command.outputs.head-sha }}
