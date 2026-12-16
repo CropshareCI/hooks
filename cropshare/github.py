@@ -132,23 +132,6 @@ class GitHub:
                 return items
             page += 1
 
-    def download(self, path: str) -> bytes:
-        resp = self.request("GET", path, accept="application/vnd.github+json", ok=(200, 302, 307))
-        hops = 0
-        while resp.status in (302, 307):
-            hops += 1
-            if hops > 5:
-                raise GitHubError(resp.status, "GET", path, b"too many redirects")
-            location = resp.headers["location"]
-            same_host = urllib.parse.urlsplit(location).netloc == urllib.parse.urlsplit(self.api_url).netloc
-            headers = {"User-Agent": "cropshare-ci"}
-            if same_host and self.token:
-                headers["Authorization"] = f"Bearer {self.token}"
-            resp = self.transport("GET", location, headers, None)
-            if resp.status not in (200, 302, 307):
-                raise GitHubError(resp.status, "GET", location, resp.body)
-        return resp.body
-
     def file_at(self, repo: str, path: str, ref: str) -> str | None:
         try:
             data = self.get(f"repos/{repo}/contents/{urllib.parse.quote(path)}", ref=ref)

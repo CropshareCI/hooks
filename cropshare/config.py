@@ -11,7 +11,6 @@ from pre_commit_ci_config import yaml_load
 
 CONFIG_FILE = ".pre-commit-config.yaml"
 UPDATE_BRANCH = "cropshare-update-config"
-AUTOFIX_ARTIFACT = "cropshare-autofix"
 PATCH_FILE = "cropshare.patch"
 META_FILE = "cropshare.json"
 COMMAND_PREFIX = "cropshare"

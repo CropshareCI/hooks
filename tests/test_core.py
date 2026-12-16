@@ -162,18 +162,6 @@ def test_paginate_walks_pages():
     assert "page=2" in transport.calls[1][1]
 
 
-def test_download_drops_auth_on_foreign_redirect():
-    transport = Recorder(
-        [
-            Response(302, {"location": "https://blob.example.net/zip"}, b""),
-            Response(200, {}, b"zipbytes"),
-        ]
-    )
-    gh = GitHub("secret", transport=transport)
-    assert gh.download("repos/o/r/actions/artifacts/1/zip") == b"zipbytes"
-    assert "Authorization" not in transport.calls[1][2]
-
-
 def test_file_at_decodes_and_handles_missing():
     content = base64.b64encode(b"repos: []\n").decode()
     transport = Recorder(
