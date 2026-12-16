@@ -20,8 +20,8 @@ GitHub is the primary target. Support for the Cropshare dci engine is planned (s
 
 1. Copy [`templates/cropshare.yml`](templates/cropshare.yml) and
    [`templates/cropshare-fix.yml`](templates/cropshare-fix.yml) into `.github/workflows/` of your
-   repository, unchanged. The check workflow must keep `name: cropshare`, because the fix workflow
-   listens for it by name. Both files must be on the default branch: GitHub only starts
+   repository. If you rename the check workflow (`name: cropshare`), change the `workflows:` line of
+   `cropshare-fix.yml` to the new name. Both files must be on the default branch: GitHub only starts
    `workflow_run`, `issue_comment` and `schedule` workflows from the default branch.
 2. Optional: choose where the workflows run by setting the Actions variable `CROPSHARE_RUNS_ON`
    on the repository or organisation (Settings, Secrets and variables, Actions, Variables). The
@@ -58,7 +58,7 @@ The reusable workflows take these inputs; add them under `with:` in your copy of
 | Input | Default | Meaning |
 | --- | --- | --- |
 | `fix-runs-on` | `'"ubuntu-latest"'` | Runner selection for the trusted jobs, as JSON. |
-| `workflow` | `cropshare.yml` | File name of your check workflow, used by comment commands. |
+| `workflow` | `''` | Optional file name of your check workflow; empty finds the check run by commit. |
 | `retrigger` | `never` | `never` or `always`; see [Tokens and retriggering](#tokens-and-retriggering). |
 | `autoupdate-sandbox` | `none` | `docker` runs `pre-commit autoupdate` in a container. |
 | `image` | `ghcr.io/pre-commit-ci/runner-image:latest-full` | Image for the autoupdate sandbox. |

@@ -21,6 +21,9 @@ jobs:
   cropshare:
     uses: cropshareci/hooks/.github/workflows/fix.yml@v1
     with:
+      runs-on: ${{ vars.CROPSHARE_RUNS_ON || '"ubuntu-latest"' }}
+      runner-group: ${{ vars.CROPSHARE_RUNNER_GROUP }}
+      runner-labels: ${{ vars.CROPSHARE_RUNNER_LABELS }}
       fix-runs-on: ${{ vars.CROPSHARE_FIX_RUNS_ON || vars.CROPSHARE_RUNS_ON || '"ubuntu-latest"' }}
       fix-runner-group: ${{ vars.CROPSHARE_FIX_RUNNER_GROUP || (vars.CROPSHARE_FIX_RUNS_ON == '' && vars.CROPSHARE_RUNNER_GROUP || '') }}
       fix-runner-labels: ${{ vars.CROPSHARE_FIX_RUNNER_LABELS || (vars.CROPSHARE_FIX_RUNS_ON == '' && vars.CROPSHARE_RUNNER_LABELS || '') }}

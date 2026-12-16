@@ -1,7 +1,9 @@
 from __future__ import annotations
 
 import argparse
+import base64
 import contextlib
+import io
 import hashlib
 import json
 import os
@@ -13,6 +15,7 @@ import subprocess
 import sys
 import tempfile
 import threading
+import zipfile
 from collections.abc import Callable
 from collections.abc import Iterator
 from collections.abc import Sequence
@@ -31,6 +34,7 @@ CONTAINER_CACHE = "/cropshare-cache"
 OUTPUT_LIMIT = 1024 * 1024
 SUMMARY_LOG_LIMIT = 60_000
 MAX_REWRITE_COMMITS = 250
+FIX_OUTPUT_LIMIT = 900_000
 DEEPEN_ATTEMPTS = 12
 INITIAL_DEEPEN = 50
 REMOTE = "origin"
@@ -678,15 +682,15 @@ def next_step(outcome: Outcome) -> str:
     if not outcome.artifact_dir:
         return "Hooks modified files. Run `pre-commit run --all-files` locally and commit the result." + after
     if not outcome.pr:
-        return f"The fixes are saved as `{config.PATCH_FILE}` in the `{config.AUTOFIX_ARTIFACT}` artifact." + after
+        return "Fixes are only pushed to pull requests. Run `pre-commit run --all-files` locally and commit the result." + after
     if outcome.rewrite:
         remaining = " and commit the remaining fixes on top" if outcome.rewrite["remaining_patch"] else ""
         return (
-            f"The autofix workflow will rewrite the {outcome.rewrite['commits']} commit(s) of pull request "
+            f"The autofix job will rewrite the {outcome.rewrite['commits']} commit(s) of pull request "
             f"#{outcome.pr} so files matching `history_rewrite` are clean in every commit{remaining}." + after
         )
     return (
-        f"The autofix workflow will push the fixes to pull request #{outcome.pr} "
+        f"The autofix job will push the fixes to pull request #{outcome.pr} "
         "(when `autofix_prs` is disabled, comment `cropshare autofix`)." + after
     )
 
@@ -707,16 +711,41 @@ def render_summary(outcome: Outcome) -> str:
     return "\n".join(lines)
 
 
-def report(outcome: Outcome) -> None:
+def encode_fix(directory: Path) -> str:
+    buffer = io.BytesIO()
+    with zipfile.ZipFile(buffer, "w", zipfile.ZIP_DEFLATED) as archive:
+        for path in sorted(p for p in directory.iterdir() if p.is_file()):
+            archive.write(path, path.name)
+    return base64.b64encode(buffer.getvalue()).decode("ascii")
+
+
+def fix_output(outcome: Outcome, repo: Path) -> tuple[str, bool]:
+    if not (outcome.fixable and outcome.artifact_dir):
+        return "", False
+    encoded = encode_fix((repo / outcome.artifact_dir).resolve())
+    if len(encoded) > FIX_OUTPUT_LIMIT:
+        ghactions.warning(
+            f"the fix is {len(encoded)} bytes encoded, over the {FIX_OUTPUT_LIMIT} byte limit for job outputs; "
+            "run pre-commit locally and push the result"
+        )
+        return "", True
+    return encoded, False
+
+
+def report(outcome: Outcome, repo: Path) -> None:
     if outcome.result == "error":
         ghactions.error(outcome.message)
     ghactions.add_summary(render_summary(outcome))
     ghactions.set_output("result", outcome.result)
     ghactions.set_output("fixable", outcome.fixable)
     ghactions.set_output("rewrite", outcome.rewrite is not None)
+    encoded, too_large = fix_output(outcome, repo)
+    ghactions.set_output("fix", encoded)
+    ghactions.set_output("fix_too_large", too_large)
 
 
 def main(args: argparse.Namespace) -> int:
-    outcome = run_hooks(args, Path.cwd().resolve())
-    report(outcome)
+    repo = Path.cwd().resolve()
+    outcome = run_hooks(args, repo)
+    report(outcome, repo)
     return 0 if outcome.result == "passed" else 1

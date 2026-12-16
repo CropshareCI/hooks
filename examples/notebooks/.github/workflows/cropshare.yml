@@ -7,7 +7,9 @@ on:
   workflow_dispatch:
 
 permissions:
-  contents: read
+  contents: write
+  statuses: write
+  pull-requests: read
 
 concurrency:
   group: cropshare-${{ github.event.pull_request.number || github.ref }}
@@ -20,3 +22,10 @@ jobs:
       runs-on: ${{ vars.CROPSHARE_RUNS_ON || '"ubuntu-latest"' }}
       runner-group: ${{ vars.CROPSHARE_RUNNER_GROUP }}
       runner-labels: ${{ vars.CROPSHARE_RUNNER_LABELS }}
+      fix-runs-on: ${{ vars.CROPSHARE_FIX_RUNS_ON || vars.CROPSHARE_RUNS_ON || '"ubuntu-latest"' }}
+      fix-runner-group: ${{ vars.CROPSHARE_FIX_RUNNER_GROUP || (vars.CROPSHARE_FIX_RUNS_ON == '' && vars.CROPSHARE_RUNNER_GROUP || '') }}
+      fix-runner-labels: ${{ vars.CROPSHARE_FIX_RUNNER_LABELS || (vars.CROPSHARE_FIX_RUNS_ON == '' && vars.CROPSHARE_RUNNER_LABELS || '') }}
+    secrets:
+      push-token: ${{ secrets.CROPSHARE_PUSH_TOKEN }}
+      app-client-id: ${{ secrets.CROPSHARE_APP_CLIENT_ID }}
+      app-private-key: ${{ secrets.CROPSHARE_APP_PRIVATE_KEY }}

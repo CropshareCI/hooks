@@ -4,14 +4,13 @@ import argparse
 import urllib.parse
 from typing import Any
 
-from cropshare import autofix
 from cropshare import config
 from cropshare import ghactions
-from cropshare import gitutil
 from cropshare.github import GitHub
 from cropshare.github import GitHubError
 
 AUTHORISED_ASSOCIATIONS = frozenset({"OWNER", "MEMBER", "COLLABORATOR"})
+CHECK_WORKFLOW = "cropshareci/hooks/.github/workflows/check.yml"
 COMMANDS = {
     f"{config.COMMAND_PREFIX} autofix": "autofix",
     f"{config.COMMAND_PREFIX} run": "run",
@@ -34,9 +33,20 @@ def is_authorised(comment: dict[str, Any], issue: dict[str, Any]) -> bool:
     return bool(commenter) and commenter == opener
 
 
+def calls_check_workflow(run: dict[str, Any]) -> bool:
+    return any(
+        (reference.get("path") or "").split("@", 1)[0] == CHECK_WORKFLOW
+        for reference in run.get("referenced_workflows") or []
+    )
+
+
 def workflow_runs(gh: GitHub, repo: str, workflow: str, head_sha: str) -> list[dict[str, Any]]:
-    path = f"repos/{repo}/actions/workflows/{urllib.parse.quote(workflow, safe='')}/runs"
-    runs = gh.get(path, head_sha=head_sha, per_page=100).get("workflow_runs") or []
+    if workflow:
+        path = f"repos/{repo}/actions/workflows/{urllib.parse.quote(workflow, safe='')}/runs"
+        runs = gh.get(path, head_sha=head_sha, per_page=100).get("workflow_runs") or []
+    else:
+        runs = gh.get(f"repos/{repo}/actions/runs", head_sha=head_sha, per_page=100).get("workflow_runs") or []
+        runs = [r for r in runs if calls_check_workflow(r)]
     matching = [r for r in runs if r.get("head_sha") == head_sha]
     return sorted(matching, key=lambda r: (r.get("created_at") or "", r.get("id") or 0), reverse=True)
 
@@ -52,49 +62,13 @@ def _react(gh: GitHub, repo: str, comment_id: int) -> None:
         ghactions.warning(f"could not react to the comment: {e}")
 
 
-def _this_run_url(gh: GitHub, repo: str) -> str:
-    run_id = ghactions.env("GITHUB_RUN_ID")
-    return f"{gh.server_url}/{repo}/actions/runs/{run_id}" if run_id else ""
-
-
-def run_autofix(
-    gh: GitHub,
-    repo: str,
-    number: int,
-    head_sha: str,
-    runs: list[dict[str, Any]],
-    args: argparse.Namespace,
-) -> tuple[int, str]:
-    for run in runs:
-        if run.get("status") != "completed":
-            continue
-        if autofix.find_artifact(gh, repo, run["id"]) is None:
-            continue
-        push_token_env = getattr(args, "push_token_env", "CROPSHARE_PUSH_TOKEN")
-        try:
-            result = autofix.apply(
-                gh,
-                repo,
-                run_id=run["id"],
-                expected_sha=head_sha,
-                pr=number,
-                force=True,
-                app_slug=args.app_slug,
-                push_token=ghactions.env(push_token_env) if push_token_env else "",
-                retrigger=args.retrigger,
-                run_url=run.get("html_url") or "",
-            )
-        except (autofix.AutofixError, GitHubError, gitutil.GitError) as e:
-            ghactions.error(str(e))
-            link = _this_run_url(gh, repo)
-            details = f" See [the workflow run]({link})." if link else ""
-            _comment(gh, repo, number, f"`cropshare autofix` failed.{details}")
-            return 1, f"failed: {e}"
-        if not result.pushed:
-            _comment(gh, repo, number, f"`cropshare autofix` did not push: {result.message}")
-        return 0, result.message
-    _comment(gh, repo, number, f"`cropshare autofix`: nothing to fix for `{head_sha}`.")
-    return 0, f"no completed run with a {config.AUTOFIX_ARTIFACT} artifact for {head_sha}"
+def autofix_outputs(pull: dict[str, Any]) -> tuple[int, str]:
+    head_sha = (pull.get("head") or {}).get("sha") or ""
+    base_sha = (pull.get("base") or {}).get("sha") or ""
+    ghactions.set_output("pr", pull.get("number") or "")
+    ghactions.set_output("head_sha", head_sha)
+    ghactions.set_output("base_sha", base_sha)
+    return 0, f"running the check with autofix forced for {head_sha}"
 
 
 def run_rerun(
@@ -105,10 +79,12 @@ def run_rerun(
     runs: list[dict[str, Any]],
     workflow: str,
 ) -> tuple[int, str]:
-    if not runs:
-        _comment(gh, repo, number, f"`cropshare run`: no `{workflow}` run found for `{head_sha}`.")
-        return 0, f"no {workflow} run for {head_sha}"
-    run = runs[0]
+    label = f"`{workflow}`" if workflow else "check"
+    rerunnable = [r for r in runs if r.get("conclusion") != "action_required"]
+    if not rerunnable:
+        _comment(gh, repo, number, f"`cropshare run`: no {label} run found for `{head_sha}`.")
+        return 0, f"no {label} run for {head_sha}"
+    run = rerunnable[0]
     try:
         gh.post(f"repos/{repo}/actions/runs/{run['id']}/rerun")
     except GitHubError as e:
@@ -145,13 +121,54 @@ def main(args: argparse.Namespace) -> int:
             code = 0
         else:
             head_sha = (pull.get("head") or {}).get("sha") or ""
-            runs = workflow_runs(gh, repo, args.workflow, head_sha)
             if command == "autofix":
-                code, message = run_autofix(gh, repo, number, head_sha, runs, args)
+                code, message = autofix_outputs({"number": number, **pull})
             else:
+                runs = workflow_runs(gh, repo, args.workflow, head_sha)
                 code, message = run_rerun(gh, repo, number, head_sha, runs, args.workflow)
     except GitHubError as e:
         ghactions.error(str(e))
         code, message = 1, f"failed: {e}"
     ghactions.add_summary(f"## Cropshare command\n\n`cropshare {command}` from {login} on #{number}: {message}")
     return code
+
+
+def find_fork_pull(gh: GitHub, repo: str, run: dict[str, Any]) -> dict[str, Any] | None:
+    head_repo = (run.get("head_repository") or {}).get("full_name") or ""
+    owner = head_repo.split("/", 1)[0]
+    branch = run.get("head_branch") or ""
+    if not owner or not branch:
+        return None
+    pulls = gh.get(f"repos/{repo}/pulls", state="open", head=f"{owner}:{branch}", per_page=100) or []
+    for pull in pulls:
+        head = pull.get("head") or {}
+        if head.get("sha") == run.get("head_sha") and ((head.get("repo") or {}).get("full_name") or "") == head_repo:
+            return pull
+    return None
+
+
+def fork_main(args: argparse.Namespace) -> int:
+    run = ghactions.event().get("workflow_run") or {}
+    repo = ghactions.repository()
+    head_repo = (run.get("head_repository") or {}).get("full_name") or ""
+    for name in ("pr", "head_sha", "base_sha"):
+        ghactions.set_output(name, "")
+    if ghactions.event_name() != "workflow_run" or run.get("event") != "pull_request":
+        ghactions.notice("not a completed pull request check")
+        return 0
+    if not head_repo or head_repo.lower() == repo.lower():
+        ghactions.notice("same-repository pull requests are fixed inside the check run")
+        return 0
+    if run.get("conclusion") != "failure":
+        ghactions.notice(f"the fork check concluded {run.get('conclusion') or 'unknown'}; nothing to fix")
+        return 0
+    gh = GitHub.from_env()
+    pull = find_fork_pull(gh, repo, run)
+    if pull is None:
+        ghactions.notice(f"no open pull request from {head_repo} at {run.get('head_sha')}")
+        return 0
+    autofix_outputs(pull)
+    ghactions.add_summary(
+        f"## Cropshare fork autofix\n\nRe-running the check for #{pull.get('number')} from {head_repo} with write access."
+    )
+    return 0

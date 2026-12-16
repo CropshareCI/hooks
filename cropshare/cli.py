@@ -34,6 +34,13 @@ def _lazy(module: str) -> object:
     return handler
 
 
+def _lazy_function(module: str, function: str) -> object:
+    def handler(args: argparse.Namespace) -> int:
+        return getattr(importlib.import_module(f"cropshare.{module}"), function)(args)
+
+    return handler
+
+
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(prog="cropshare")
     sub = parser.add_subparsers(dest="command", required=True)
@@ -53,15 +60,16 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--run-timeout", type=int, default=900)
     p.set_defaults(func=_lazy("hooks"))
 
-    p = sub.add_parser("autofix", help="trusted: apply a run's autofix artifact and push it to the pull request")
-    p.add_argument("--run-id", type=int, required=True)
-    p.add_argument("--expected-sha", default="")
+    p = sub.add_parser("autofix", help="trusted: post the check status and push the fix handed over by `cropshare run`")
+    p.add_argument("--expected-sha", required=True)
     p.add_argument("--pr", type=int, default=0)
+    p.add_argument("--result", default="")
     p.add_argument("--force", action="store_true")
-    p.add_argument("--conclusion", default="")
+    p.add_argument("--fix-env", default="CROPSHARE_FIX")
     p.add_argument("--app-slug", default="")
     p.add_argument("--push-token-env", default="CROPSHARE_PUSH_TOKEN")
     p.add_argument("--retrigger", choices=("never", "always"), default="never")
+    p.add_argument("--run-url", default="")
     p.set_defaults(func=_lazy("autofix"))
 
     p = sub.add_parser("autoupdate", help="trusted: run pre-commit autoupdate and open or refresh the update pull request")
@@ -73,11 +81,11 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--timeout", type=int, default=900)
     p.set_defaults(func=_lazy("autoupdate"))
 
+    p = sub.add_parser("fork", help="trusted: find the open fork pull request whose check failed, for a re-run with write access")
+    p.set_defaults(func=_lazy_function("commands", "fork_main"))
+
     p = sub.add_parser("command", help="trusted: handle a `cropshare autofix` or `cropshare run` pull request comment")
-    p.add_argument("--workflow", default="cropshare.yml")
-    p.add_argument("--push-token-env", default="CROPSHARE_PUSH_TOKEN")
-    p.add_argument("--app-slug", default="")
-    p.add_argument("--retrigger", choices=("never", "always"), default="never")
+    p.add_argument("--workflow", default="")
     p.set_defaults(func=_lazy("commands"))
 
     return parser

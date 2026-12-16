@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import argparse
+import base64
 import json
 import subprocess
 from dataclasses import dataclass
@@ -70,6 +71,7 @@ class Scenario:
     base: str = ""
     commits: list[str] = field(default_factory=list)
     pull: dict = field(default_factory=dict)
+    data: bytes = b""
 
     @property
     def head(self) -> str:
@@ -115,10 +117,10 @@ class Scenario:
         return make_zip(files)
 
     def publish(self, data: bytes) -> None:
-        self.fake.add_artifact(REPO, RUN_ID, data)
+        self.data = data
 
     def apply(self, **kwargs) -> autofix.AutofixResult:
-        options = {"run_id": RUN_ID, "expected_sha": self.head, **kwargs}
+        options = {"data": self.data, "expected_sha": self.head, "run_url": RUN_URL, **kwargs}
         return autofix.apply(self.gh, REPO, **options)
 
 
@@ -292,25 +294,11 @@ def test_run_for_other_sha_is_not_pushed(tmp_path: Path) -> None:
     assert scn.branch_head() == scn.head
 
 
-def test_run_from_other_head_repository_is_not_pushed(tmp_path: Path) -> None:
-    scn = make_scenario(tmp_path)
-    scn.publish(scn.artifact())
-    scn.fake.add_run(REPO, RUN_ID, scn.head, head_repository={"full_name": "mallory/repo"})
-    assert not scn.apply().pushed
-
-
 def test_closed_pull_request_is_not_pushed(tmp_path: Path) -> None:
     scn = make_scenario(tmp_path)
     scn.publish(scn.artifact())
     scn.fake.add_pull(REPO, PR, {**scn.pull, "state": "closed"})
     assert not scn.apply().pushed
-
-
-def test_missing_artifact(tmp_path: Path) -> None:
-    scn = make_scenario(tmp_path)
-    result = scn.apply()
-    assert not result.pushed
-    assert "nothing to fix" in result.message
 
 
 def test_missing_config_at_head(tmp_path: Path) -> None:
@@ -426,14 +414,6 @@ def test_extract_artifact_size_cap(tmp_path: Path) -> None:
     with pytest.raises(autofix.ArtifactError):
         autofix.extract_artifact(data, tmp_path / "out", limit=1024)
     assert autofix.extract_artifact(data, tmp_path / "ok", limit=1 << 20) == {"big": (tmp_path / "ok" / "big").resolve()}
-
-
-def test_oversized_artifact_is_not_downloaded(tmp_path: Path) -> None:
-    scn = make_scenario(tmp_path)
-    scn.fake.add_artifact(REPO, RUN_ID, scn.artifact(), size_in_bytes=autofix.MAX_ARTIFACT_BYTES + 1)
-    with pytest.raises(autofix.ArtifactError):
-        scn.apply()
-    assert scn.fake.requests("GET", f"repos/{REPO}/actions/artifacts/{{id}}/zip") == []
 
 
 def test_garbage_artifact_is_rejected(tmp_path: Path) -> None:
@@ -617,36 +597,31 @@ def read_outputs(path: Path) -> dict[str, str]:
 
 def autofix_args(**overrides) -> argparse.Namespace:
     defaults = {
-        "run_id": RUN_ID,
         "expected_sha": "",
-        "pr": 0,
+        "pr": PR,
+        "result": "failed",
         "force": False,
-        "conclusion": "",
+        "fix_env": "CROPSHARE_FIX",
         "app_slug": "",
         "push_token_env": "CROPSHARE_PUSH_TOKEN",
         "retrigger": "never",
+        "run_url": RUN_URL,
     }
     return argparse.Namespace(**{**defaults, **overrides})
 
 
-def workflow_run_event(scn: Scenario, conclusion: str = "failure", event: str = "pull_request") -> dict:
-    return {
-        "action": "completed",
-        "workflow_run": {
-            "id": RUN_ID,
-            "head_sha": scn.head,
-            "event": event,
-            "conclusion": conclusion,
-            "html_url": RUN_URL,
-            "head_repository": {"full_name": scn.head_repo},
-        },
-    }
+def hand_over(monkeypatch: pytest.MonkeyPatch, data: bytes) -> None:
+    monkeypatch.setenv("CROPSHARE_FIX", base64.b64encode(data).decode())
+
+
+def run_main(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, scn: Scenario, event_name: str = "pull_request") -> Path:
+    return configure_actions_env(tmp_path, monkeypatch, scn.fake, scn.server.url, event_name, {})
 
 
 def test_main_posts_statuses_and_pushes(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     scn = make_scenario(tmp_path)
-    scn.publish(scn.artifact())
-    outputs = configure_actions_env(tmp_path, monkeypatch, scn.fake, scn.server.url, "workflow_run", workflow_run_event(scn))
+    outputs = run_main(tmp_path, monkeypatch, scn)
+    hand_over(monkeypatch, scn.artifact())
     assert autofix.main(autofix_args(expected_sha=scn.head)) == 0
     new_head = scn.branch_head()
     assert new_head != scn.head
@@ -655,70 +630,117 @@ def test_main_posts_statuses_and_pushes(tmp_path: Path, monkeypatch: pytest.Monk
     assert "Cropshare autofix" in (tmp_path / "summary.md").read_text()
 
 
-def test_main_success_posts_status_only(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+def test_main_passed_posts_status_only(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     scn = make_scenario(tmp_path)
-    event = workflow_run_event(scn, "success")
-    outputs = configure_actions_env(tmp_path, monkeypatch, scn.fake, scn.server.url, "workflow_run", event)
-    assert autofix.main(autofix_args()) == 0
+    outputs = run_main(tmp_path, monkeypatch, scn)
+    assert autofix.main(autofix_args(expected_sha=scn.head, result="passed")) == 0
     assert statuses(scn.fake) == [(scn.head, "success", RUN_URL)]
     assert read_outputs(outputs)["pushed"] == "false"
 
 
-@pytest.mark.parametrize("conclusion", ["cancelled", "skipped"])
-def test_main_skips_cancelled_runs(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, conclusion: str) -> None:
-    scn = make_scenario(tmp_path)
-    scn.publish(scn.artifact())
-    event = workflow_run_event(scn, conclusion)
-    configure_actions_env(tmp_path, monkeypatch, scn.fake, scn.server.url, "workflow_run", event)
-    assert autofix.main(autofix_args()) == 0
-    assert statuses(scn.fake) == []
-    assert scn.branch_head() == scn.head
-
-
 def test_main_push_event_only_posts_status(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     scn = make_scenario(tmp_path)
-    scn.publish(scn.artifact())
-    event = workflow_run_event(scn, event="push")
-    configure_actions_env(tmp_path, monkeypatch, scn.fake, scn.server.url, "workflow_run", event)
-    assert autofix.main(autofix_args()) == 0
+    run_main(tmp_path, monkeypatch, scn, "push")
+    hand_over(monkeypatch, scn.artifact())
+    assert autofix.main(autofix_args(expected_sha=scn.head, pr=0)) == 0
     assert statuses(scn.fake) == [(scn.head, "failure", RUN_URL)]
     assert scn.branch_head() == scn.head
 
 
-def test_main_rejects_mismatched_expected_sha(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+def test_main_error_result_posts_error_status(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     scn = make_scenario(tmp_path)
-    scn.publish(scn.artifact())
-    event = workflow_run_event(scn)
-    outputs = configure_actions_env(tmp_path, monkeypatch, scn.fake, scn.server.url, "workflow_run", event)
-    assert autofix.main(autofix_args(expected_sha=scn.commits[0])) == 1
-    assert statuses(scn.fake) == []
-    assert read_outputs(outputs)["pushed"] == "false"
+    run_main(tmp_path, monkeypatch, scn)
+    assert autofix.main(autofix_args(expected_sha=scn.head, result="error")) == 0
+    assert [s[:2] for s in statuses(scn.fake)] == [(scn.head, "error")]
 
 
-def test_main_fetches_run_when_event_is_missing(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    scn = make_scenario(tmp_path)
-    scn.publish(scn.artifact())
-    configure_actions_env(tmp_path, monkeypatch, scn.fake, scn.server.url, "workflow_dispatch", {})
-    assert autofix.main(autofix_args()) == 0
-    assert scn.branch_head() != scn.head
-
-
-def test_main_reads_push_token_from_named_env(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+def test_main_defers_fork_pull_requests_in_the_check_run(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     scn = make_scenario(tmp_path, fork=True)
-    scn.publish(scn.artifact())
-    configure_actions_env(tmp_path, monkeypatch, scn.fake, scn.server.url, "workflow_run", workflow_run_event(scn))
+    outputs = run_main(tmp_path, monkeypatch, scn)
+    hand_over(monkeypatch, scn.artifact())
+    monkeypatch.setenv("CROPSHARE_PUSH_TOKEN", "secret-token")
+    assert autofix.main(autofix_args(expected_sha=scn.head)) == 0
+    assert scn.branch_head() == scn.head
+    assert read_outputs(outputs)["pushed"] == "false"
+    assert "fix workflow" in (tmp_path / "summary.md").read_text()
+
+
+def test_main_pushes_fork_fix_from_the_fix_workflow(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    scn = make_scenario(tmp_path, fork=True)
+    run_main(tmp_path, monkeypatch, scn, "workflow_run")
+    hand_over(monkeypatch, scn.artifact())
     monkeypatch.setenv("MY_PUSH_TOKEN", "secret-token")
-    assert autofix.main(autofix_args(push_token_env="MY_PUSH_TOKEN")) == 0
+    assert autofix.main(autofix_args(expected_sha=scn.head, push_token_env="MY_PUSH_TOKEN")) == 0
     assert scn.branch_head() != scn.head
     assert [s[1] for s in statuses(scn.fake)] == ["failure"]
 
 
-def test_main_reports_hostile_artifact_as_error(
+def test_main_read_only_token_skips_status(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    scn = make_scenario(tmp_path)
+    scn.fake.route("POST", f"repos/{REPO}/statuses/{{sha}}", {"message": "Resource not accessible"}, status=403)
+    run_main(tmp_path, monkeypatch, scn)
+    assert autofix.main(autofix_args(expected_sha=scn.head, result="passed")) == 0
+
+
+def test_main_too_large_fix_is_explained(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    scn = make_scenario(tmp_path)
+    run_main(tmp_path, monkeypatch, scn)
+    monkeypatch.setenv("CROPSHARE_FIX_TOO_LARGE", "true")
+    assert autofix.main(autofix_args(expected_sha=scn.head)) == 0
+    assert "too large" in (tmp_path / "summary.md").read_text()
+
+
+def test_main_rejects_invalid_base64(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    scn = make_scenario(tmp_path)
+    outputs = run_main(tmp_path, monkeypatch, scn)
+    monkeypatch.setenv("CROPSHARE_FIX", "not base64!")
+    assert autofix.main(autofix_args(expected_sha=scn.head)) == 1
+    assert read_outputs(outputs)["pushed"] == "false"
+
+
+def test_main_reports_hostile_fix_as_error(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
     scn = make_scenario(tmp_path)
-    scn.publish(make_zip({"../escape": b"x"}))
-    outputs = configure_actions_env(tmp_path, monkeypatch, scn.fake, scn.server.url, "workflow_run", workflow_run_event(scn))
-    assert autofix.main(autofix_args()) == 1
+    outputs = run_main(tmp_path, monkeypatch, scn)
+    hand_over(monkeypatch, make_zip({"../escape": b"x"}))
+    assert autofix.main(autofix_args(expected_sha=scn.head)) == 1
     assert "::error::" in capsys.readouterr().out
     assert read_outputs(outputs)["pushed"] == "false"
+
+
+def test_fix_for_another_pull_request_is_not_pushed(tmp_path: Path) -> None:
+    scn = make_scenario(tmp_path)
+    scn.publish(scn.artifact({"pr": PR + 1}))
+    assert not scn.apply(pr=PR).pushed
+    assert scn.branch_head() == scn.head
+
+
+def audit_commits(bare: Path) -> list[str]:
+    listing = git(bare, "cat-file", "--batch-all-objects", "--batch-check=%(objectname) %(objecttype)")
+    commits = [line.split()[0] for line in listing.splitlines() if line.endswith(" commit")]
+    return [c for c in commits if git(bare, "log", "-1", "--format=%s", c).startswith("[cropshare] record the autofix")]
+
+
+def test_rewrite_records_the_fix_archive_before_force_pushing(tmp_path: Path) -> None:
+    scn = make_scenario(tmp_path, config_text=REWRITE_CONFIG)
+    new_head, bundle = build_rewrite(scn)
+    scn.publish(rewrite_artifact(scn, new_head, bundle))
+    result = scn.apply()
+    assert result.rewritten
+    bare = scn.server.path(REPO)
+    [record] = audit_commits(bare)
+    assert git(bare, "rev-parse", f"{record}^") == scn.head
+    path = f".cropshare/autofix-{scn.head[:12]}.zip"
+    assert git(bare, "diff-tree", "--no-commit-id", "--name-only", "-r", record) == path
+    archive = subprocess.run(("git", "cat-file", "blob", f"{record}:{path}"), cwd=bare, capture_output=True, check=True).stdout
+    assert archive == scn.data
+    assert git(bare, "log", "-1", "--format=%an", record) == ACTIONS_BOT[0]
+    assert record not in git(bare, "rev-list", "refs/heads/feature").splitlines()
+
+
+def test_plain_fix_has_no_audit_commit(tmp_path: Path) -> None:
+    scn = make_scenario(tmp_path)
+    scn.publish(scn.artifact())
+    assert scn.apply().pushed
+    assert audit_commits(scn.server.path(REPO)) == []

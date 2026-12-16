@@ -94,7 +94,7 @@ def run_cli(repo: Path, monkeypatch, *extra: str) -> int:
 def test_clean_repository_passes(tmp_path, monkeypatch):
     repo = single_repo(tmp_path, {"a.txt": "fine\n"})
     assert run_cli(repo, monkeypatch, "--artifact-dir", str(tmp_path / "artifact")) == 0
-    assert outputs(tmp_path) == {"result": "passed", "fixable": "false", "rewrite": "false"}
+    assert outputs(tmp_path) == {"result": "passed", "fixable": "false", "rewrite": "false", "fix": "", "fix_too_large": "false"}
     assert not (tmp_path / "artifact").exists()
     assert "Cropshare hooks: passed" in (tmp_path / "summary").read_text()
 
@@ -125,7 +125,7 @@ def test_failure_without_changes_is_not_fixable(tmp_path, monkeypatch):
     repo = single_repo(tmp_path, {"notes.md": "TODO: later\n"})
     artifact = tmp_path / "artifact"
     assert run_cli(repo, monkeypatch, "--artifact-dir", str(artifact)) == 1
-    assert outputs(tmp_path) == {"result": "failed", "fixable": "false", "rewrite": "false"}
+    assert outputs(tmp_path) == {"result": "failed", "fixable": "false", "rewrite": "false", "fix": "", "fix_too_large": "false"}
     assert not artifact.exists()
 
 
@@ -316,3 +316,27 @@ def test_run_without_github_environment(tmp_path, monkeypatch):
     )
     monkeypatch.chdir(repo)
     assert hooks.main(args) == 0
+
+
+def test_fix_output_carries_the_artifact(tmp_path, monkeypatch):
+    import base64
+    import io
+    import zipfile
+
+    repo = single_repo(tmp_path, {"a.txt": "trailing   \n"})
+    artifact = tmp_path / "artifact"
+    assert run_cli(repo, monkeypatch, "--artifact-dir", str(artifact), "--pr", "3") == 1
+    values = outputs(tmp_path)
+    assert values["fix_too_large"] == "false"
+    archive = zipfile.ZipFile(io.BytesIO(base64.b64decode(values["fix"])))
+    assert sorted(archive.namelist()) == ["cropshare.json", "cropshare.patch"]
+    assert archive.read("cropshare.patch") == (artifact / "cropshare.patch").read_bytes()
+
+
+def test_oversized_fix_is_not_emitted(tmp_path, monkeypatch):
+    monkeypatch.setattr(hooks, "FIX_OUTPUT_LIMIT", 10)
+    repo = single_repo(tmp_path, {"a.txt": "trailing   \n"})
+    assert run_cli(repo, monkeypatch, "--artifact-dir", str(tmp_path / "artifact"), "--pr", "3") == 1
+    values = outputs(tmp_path)
+    assert values["fix"] == ""
+    assert values["fix_too_large"] == "true"

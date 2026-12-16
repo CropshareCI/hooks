@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import base64
 import json
 from pathlib import Path
 
@@ -11,13 +12,11 @@ from cropshare import config
 from tests.fakegithub import FakeGitHub
 from tests.fakegithub import GitServer
 from tests.fakegithub import git
-from tests.fakegithub import make_zip
 from tests.test_hooks import make_config
 from tests.test_hooks import notebook
 
 REPO = "owner/repo"
 PR = 12
-RUN_ID = 900
 AUTHOR = {
     "GIT_AUTHOR_NAME": "Ada",
     "GIT_AUTHOR_EMAIL": "ada@example.com",
@@ -69,12 +68,21 @@ def untrusted_check(tmp_path: Path, monkeypatch, server: GitServer, head: str, b
     git(work, "fetch", "--quiet", "--depth=1", "origin", head)
     git(work, "checkout", "--quiet", "FETCH_HEAD")
     artifact = tmp_path / "artifact"
+    outputs = tmp_path / "check-outputs"
+    monkeypatch.setenv("GITHUB_OUTPUT", str(outputs))
     monkeypatch.chdir(work)
     assert cli.main(["run", "--pr", str(PR), "--base-sha", base, "--artifact-dir", str(artifact)]) == 1
+    monkeypatch.delenv("GITHUB_OUTPUT")
     return artifact
 
 
-def trusted_fake(server: GitServer, ci: str, base: str, head: str, artifact: Path) -> FakeGitHub:
+def handed_over_fix(tmp_path: Path) -> bytes:
+    values = dict(line.split("=", 1) for line in (tmp_path / "check-outputs").read_text().splitlines() if "=" in line)
+    assert values["fix_too_large"] == "false"
+    return base64.b64decode(values["fix"])
+
+
+def trusted_fake(ci: str, base: str, head: str) -> FakeGitHub:
     fake = FakeGitHub()
     fake.add_pull(
         REPO,
@@ -89,8 +97,6 @@ def trusted_fake(server: GitServer, ci: str, base: str, head: str, artifact: Pat
         },
     )
     fake.add_file(REPO, config.CONFIG_FILE, make_config(ci), ref=head)
-    fake.add_run(REPO, RUN_ID, head, head_repository={"full_name": REPO})
-    fake.add_artifact(REPO, RUN_ID, make_zip({p.name: p.read_bytes() for p in artifact.iterdir()}))
     fake.accept_writes(REPO)
     return fake
 
@@ -106,8 +112,8 @@ def test_notebook_history_is_rewritten_end_to_end(tmp_path, monkeypatch):
     artifact = untrusted_check(tmp_path, monkeypatch, server, head, base)
     assert json.loads((artifact / config.META_FILE).read_text())["rewrite"]["commits"] == 2
 
-    fake = trusted_fake(server, ci, base, head, artifact)
-    result = autofix.apply(fake.client(server_url=server.url), REPO, run_id=RUN_ID, expected_sha=head, pr=PR)
+    fake = trusted_fake(ci, base, head)
+    result = autofix.apply(fake.client(server_url=server.url), REPO, data=handed_over_fix(tmp_path), expected_sha=head, pr=PR)
 
     assert result.pushed
     assert result.rewritten
@@ -124,6 +130,13 @@ def test_notebook_history_is_rewritten_end_to_end(tmp_path, monkeypatch):
     for original in commits:
         assert original not in server.log(REPO, new_head)
     assert (new_head, "success") in statuses(fake)
+    objects = git(server.path(REPO), "cat-file", "--batch-all-objects", "--batch-check=%(objectname) %(objecttype)")
+    audit = [
+        sha for sha, kind in (line.split() for line in objects.splitlines())
+        if kind == "commit" and git(server.path(REPO), "log", "-1", "--format=%s", sha).startswith("[cropshare] record the autofix")
+    ]
+    assert len(audit) == 1
+    assert git(server.path(REPO), "rev-parse", f"{audit[0]}^") == head
 
 
 def test_plain_autofix_end_to_end(tmp_path, monkeypatch):
@@ -132,8 +145,8 @@ def test_plain_autofix_end_to_end(tmp_path, monkeypatch):
     artifact = untrusted_check(tmp_path, monkeypatch, server, head, base)
     assert json.loads((artifact / config.META_FILE).read_text())["rewrite"] is None
 
-    fake = trusted_fake(server, "", base, head, artifact)
-    result = autofix.apply(fake.client(server_url=server.url), REPO, run_id=RUN_ID, expected_sha=head, pr=PR)
+    fake = trusted_fake("", base, head)
+    result = autofix.apply(fake.client(server_url=server.url), REPO, data=handed_over_fix(tmp_path), expected_sha=head, pr=PR)
 
     assert result.pushed
     assert not result.rewritten

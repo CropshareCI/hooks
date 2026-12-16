@@ -1,6 +1,8 @@
 from __future__ import annotations
 
 import argparse
+import base64
+import binascii
 import io
 import json
 import re
@@ -25,7 +27,12 @@ MAX_REWRITE_COMMITS = 250
 REWRITE_BUNDLE_FILE = "cropshare-rewrite.bundle"
 REMAINING_PATCH_FILE = "cropshare-remaining.patch"
 RETRIGGER_POLICIES = ("never", "always")
-SILENT_CONCLUSIONS = frozenset({"", "cancelled", "skipped", "stale"})
+AUDIT_DIRECTORY = ".cropshare"
+RESULT_STATUSES = {
+    "passed": ("success", "pre-commit hooks passed"),
+    "failed": ("failure", "pre-commit hooks failed"),
+    "error": ("error", "pre-commit hooks could not run"),
+}
 SIGNATURE_HEADERS = frozenset({b"gpgsig", b"gpgsig-sha256"})
 GRAPH_HEADERS = frozenset({b"tree", b"parent"})
 
@@ -242,24 +249,6 @@ def load_artifact(data: bytes, dest: Path) -> Artifact:
     )
 
 
-def find_artifact(gh: GitHub, repo: str, run_id: int) -> dict[str, Any] | None:
-    artifacts = gh.paginate(f"repos/{repo}/actions/runs/{run_id}/artifacts", key="artifacts")
-    matching = [a for a in artifacts if a.get("name") == config.AUTOFIX_ARTIFACT and not a.get("expired")]
-    if not matching:
-        return None
-    return max(matching, key=lambda a: (a.get("created_at") or "", a.get("id") or 0))
-
-
-def download_artifact(gh: GitHub, artifact: dict[str, Any]) -> bytes:
-    size = artifact.get("size_in_bytes") or 0
-    if _is_int(size) and size > MAX_ARTIFACT_BYTES:
-        raise ArtifactError(f"artifact is larger than {MAX_ARTIFACT_BYTES} bytes")
-    url = artifact.get("archive_download_url")
-    if not isinstance(url, str) or not url:
-        raise ArtifactError("artifact has no download url")
-    return gh.download(url)
-
-
 def post_status(gh: GitHub, repo: str, sha: str, state: str, description: str, target_url: str = "") -> None:
     body = {"state": state, "context": STATUS_CONTEXT, "description": description[:140]}
     if target_url:
@@ -278,7 +267,14 @@ def head_config(gh: GitHub, repo: str, sha: str) -> config.CIConfig | str:
     return ci
 
 
-def push_target(gh: GitHub, repo: str, pull: dict[str, Any], push_token: str, retrigger: str) -> PushTarget | str:
+def push_target(
+    gh: GitHub,
+    repo: str,
+    pull: dict[str, Any],
+    push_token: str,
+    retrigger: str,
+    allow_fork: bool = True,
+) -> PushTarget | str:
     head = pull.get("head") or {}
     head_repo = head.get("repo")
     if not head_repo or not head_repo.get("full_name"):
@@ -288,6 +284,8 @@ def push_target(gh: GitHub, repo: str, pull: dict[str, Any], push_token: str, re
     if not ref:
         return "the pull request has no head branch"
     if full_name.lower() != repo.lower():
+        if not allow_fork:
+            return "fixes for fork pull requests are pushed by the cropshare fix workflow once this check completes"
         if not pull.get("maintainer_can_modify"):
             return f"{full_name} does not allow edits from maintainers, so fixes cannot be pushed"
         if not push_token:
@@ -473,7 +471,7 @@ def commit_patch(work: Path, patch: bytes, message: str, bot: tuple[str, str]) -
     return gitutil.commit(work, message, *bot)
 
 
-def _push(gh: GitHub, work: Path, target: PushTarget, lease: str = "") -> None:
+def _push(gh: GitHub, work: Path, target: PushTarget, lease: str = "", source: str = "HEAD") -> None:
     flags = (f"--force-with-lease=refs/heads/{target.ref}:{lease}",) if lease else ()
     gitutil.git(
         *gitutil.auth_args(target.token, gh.server_url),
@@ -481,9 +479,34 @@ def _push(gh: GitHub, work: Path, target: PushTarget, lease: str = "") -> None:
         "--quiet",
         *flags,
         gh.clone_url(target.repo),
-        f"HEAD:refs/heads/{target.ref}",
+        f"{source}:refs/heads/{target.ref}",
         cwd=work,
     )
+
+
+def audit_commit(work: Path, parent: str, archive: bytes, bot: tuple[str, str]) -> str:
+    path = f"{AUDIT_DIRECTORY}/autofix-{parent[:12]}.zip"
+    blob = gitutil.git("hash-object", "-w", "--stdin", cwd=work, input_bytes=archive).stdout.decode().strip()
+    with tempfile.TemporaryDirectory(prefix="cropshare-audit-") as tmp:
+        index = {"GIT_INDEX_FILE": str(Path(tmp) / "index")}
+        gitutil.git("read-tree", parent, cwd=work, env=index)
+        gitutil.git("update-index", "--add", "--cacheinfo", f"100644,{blob},{path}", cwd=work, env=index)
+        tree = gitutil.git("write-tree", cwd=work, env=index).stdout.decode().strip()
+    name, email = bot
+    identity = {
+        "GIT_AUTHOR_NAME": name,
+        "GIT_AUTHOR_EMAIL": email,
+        "GIT_COMMITTER_NAME": name,
+        "GIT_COMMITTER_EMAIL": email,
+    }
+    message = (
+        f"[cropshare] record the autofix for {parent[:12]}\n\n"
+        f"Adds {path}, the fix archive Cropshare applied. The next push replaces this commit with the\n"
+        "rewritten history; the pull request timeline keeps it as a record.\n"
+    )
+    return gitutil.git(
+        "commit-tree", tree, "-p", parent, cwd=work, env=identity, input_bytes=message.encode()
+    ).stdout.decode().strip()
 
 
 def _valid_branch(work: Path, ref: str) -> bool:
@@ -494,7 +517,7 @@ def apply(
     gh: GitHub,
     repo: str,
     *,
-    run_id: int,
+    data: bytes,
     expected_sha: str,
     pr: int = 0,
     force: bool = False,
@@ -502,26 +525,22 @@ def apply(
     push_token: str = "",
     retrigger: str = "never",
     run_url: str = "",
+    allow_fork: bool = True,
 ) -> AutofixResult:
     if not is_sha(expected_sha):
         raise AutofixError(f"expected sha {expected_sha!r} is not a commit sha")
     if retrigger not in RETRIGGER_POLICIES:
         raise AutofixError(f"unknown retrigger policy {retrigger!r}")
-    run = gh.get(f"repos/{repo}/actions/runs/{run_id}")
-    if run.get("head_sha") != expected_sha:
-        return _stopped(f"run {run_id} ran on {run.get('head_sha')}, not {expected_sha}")
-    run_url = run_url or run.get("html_url") or ""
-    listed = find_artifact(gh, repo, run_id)
-    if listed is None:
-        return _stopped(f"run {run_id} has no {config.AUTOFIX_ARTIFACT} artifact, so there is nothing to fix")
     with tempfile.TemporaryDirectory(prefix="cropshare-autofix-") as tmp:
         tmp_path = Path(tmp)
-        artifact = load_artifact(download_artifact(gh, listed), tmp_path / "artifact")
+        artifact = load_artifact(data, tmp_path / "artifact")
         if artifact.meta.head_sha != expected_sha:
-            return _stopped(f"the artifact was made for {artifact.meta.head_sha}, not {expected_sha}")
+            return _stopped(f"the fix was made for {artifact.meta.head_sha}, not {expected_sha}")
         number = pr or artifact.meta.pr
         if number <= 0:
             return _stopped("the run is not for a pull request")
+        if pr and artifact.meta.pr and artifact.meta.pr != pr:
+            return _stopped(f"the fix was made for pull request #{artifact.meta.pr}, not #{pr}")
         pull = gh.get(f"repos/{repo}/pulls/{number}")
         if pull.get("state") != "open":
             return _stopped(f"pull request #{number} is not open")
@@ -535,12 +554,9 @@ def apply(
                 "autofix_prs is false in .pre-commit-config.yaml; "
                 "comment `cropshare autofix` on the pull request to apply the fixes"
             )
-        target = push_target(gh, repo, pull, push_token, retrigger)
+        target = push_target(gh, repo, pull, push_token, retrigger, allow_fork)
         if isinstance(target, str):
             return _stopped(target)
-        run_head_repo = (run.get("head_repository") or {}).get("full_name")
-        if run_head_repo and run_head_repo.lower() != target.repo.lower():
-            return _stopped(f"run {run_id} came from {run_head_repo}, not {target.repo}")
         bot = gh.bot_identity(app_slug)
         work = tmp_path / "repo"
         clone_url = gh.clone_url(repo)
@@ -578,7 +594,9 @@ def apply(
                 ghactions.warning(f"history rewrite rejected, adding a fix commit instead: {e}")
                 _reset(work, expected_sha)
         if rewritten:
-            _push(gh, work, target, lease=expected_sha)
+            record = audit_commit(work, expected_sha, data, bot)
+            _push(gh, work, target, source=record)
+            _push(gh, work, target, lease=record)
         else:
             committed = commit_patch(work, artifact.patch, ci.autofix_commit_msg, bot)
             if committed is None:
@@ -595,13 +613,6 @@ def apply(
     return AutofixResult(pushed=True, sha=new_sha, rewritten=rewritten, message=message)
 
 
-def workflow_run(gh: GitHub, repo: str, run_id: int) -> dict[str, Any]:
-    from_event = ghactions.event().get("workflow_run") or {}
-    if from_event.get("id") == run_id:
-        return from_event
-    return gh.get(f"repos/{repo}/actions/runs/{run_id}")
-
-
 def _report(result: AutofixResult | None, lines: list[str]) -> None:
     ghactions.set_output("pushed", bool(result and result.pushed))
     ghactions.set_output("sha", result.sha if result else "")
@@ -609,41 +620,66 @@ def _report(result: AutofixResult | None, lines: list[str]) -> None:
     ghactions.add_summary("\n".join(["## Cropshare autofix", "", *lines]))
 
 
+def decode_fix(encoded: str) -> bytes:
+    try:
+        return base64.b64decode(encoded.strip(), validate=True)
+    except (binascii.Error, ValueError) as e:
+        raise ArtifactError(f"the fix is not valid base64: {e}") from e
+
+
+def post_result_status(gh: GitHub, repo: str, sha: str, result: str, run_url: str) -> str:
+    if result not in RESULT_STATUSES or not is_sha(sha):
+        return ""
+    state, description = RESULT_STATUSES[result]
+    try:
+        post_status(gh, repo, sha, state, description, run_url)
+    except GitHubError as e:
+        if e.status not in (403, 404):
+            raise
+        ghactions.warning(f"could not post {STATUS_CONTEXT} (the token is read-only, as for fork pull requests)")
+        return ""
+    return f"Posted `{STATUS_CONTEXT}` for `{sha}` ({state})."
+
+
+def this_run_url(gh: GitHub, repo: str) -> str:
+    run_id = ghactions.env("GITHUB_RUN_ID")
+    return f"{gh.server_url}/{repo}/actions/runs/{run_id}" if run_id else ""
+
+
 def main(args: argparse.Namespace) -> int:
     gh = GitHub.from_env()
     repo = ghactions.repository()
     lines: list[str] = []
+    run_url = args.run_url or this_run_url(gh, repo)
     try:
-        run = workflow_run(gh, repo, args.run_id)
-        head_sha = run.get("head_sha") or ""
-        if args.expected_sha and head_sha and args.expected_sha != head_sha:
-            raise AutofixError(f"--expected-sha {args.expected_sha} does not match run head {head_sha}")
-        expected_sha = args.expected_sha or head_sha
-        conclusion = args.conclusion or run.get("conclusion") or ""
-        trigger = run.get("event") or ""
-        run_url = run.get("html_url") or ""
-        if conclusion not in SILENT_CONCLUSIONS and is_sha(expected_sha):
-            if conclusion == "success":
-                post_status(gh, repo, expected_sha, "success", "pre-commit hooks passed", run_url)
+        posted = post_result_status(gh, repo, args.expected_sha, args.result, run_url)
+        if posted:
+            lines.append(posted)
+        encoded = ghactions.env(args.fix_env) if args.fix_env else ""
+        if not encoded:
+            if ghactions.env("CROPSHARE_FIX_TOO_LARGE") == "true":
+                lines.append("The fix was too large to hand over between jobs; run pre-commit locally and push.")
             else:
-                post_status(gh, repo, expected_sha, "failure", f"pre-commit hooks: {conclusion}", run_url)
-            lines.append(f"Posted `{STATUS_CONTEXT}` for `{expected_sha}` ({conclusion}).")
-        if trigger != "pull_request" or conclusion in SILENT_CONCLUSIONS:
-            lines.append(f"Nothing to fix for a `{trigger or 'unknown'}` run that concluded `{conclusion or 'unknown'}`.")
+                lines.append("Nothing to fix.")
+            _report(None, lines)
+            return 0
+        if not args.pr:
+            lines.append("Fixes are only pushed to pull requests.")
             _report(None, lines)
             return 0
         push_token = ghactions.env(args.push_token_env) if args.push_token_env else ""
         result = apply(
             gh,
             repo,
-            run_id=args.run_id,
-            expected_sha=expected_sha,
+            data=decode_fix(encoded),
+            expected_sha=args.expected_sha,
             pr=args.pr,
             force=args.force,
             app_slug=args.app_slug,
             push_token=push_token,
             retrigger=args.retrigger,
             run_url=run_url,
+            allow_fork=ghactions.event_name() != "pull_request",
         )
     except (AutofixError, GitHubError, gitutil.GitError) as e:
         ghactions.error(str(e))

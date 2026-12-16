@@ -7,16 +7,14 @@ from typing import Any
 
 import pytest
 
-from cropshare import autofix
 from cropshare import commands
 from cropshare import github
 from tests.fakegithub import FakeGitHub
-from tests.fakegithub import make_zip
-from tests.test_autofix import make_scenario
 
 REPO = "owner/repo"
 PR = 7
 HEAD = "a" * 40
+BASE = "b" * 40
 COMMENT_ID = 55
 
 
@@ -81,25 +79,17 @@ def read_outputs(path: Path) -> dict[str, str]:
 
 def pull_fake(state: str = "open") -> FakeGitHub:
     fake = FakeGitHub()
-    fake.add_pull(REPO, PR, {"state": state, "head": {"sha": HEAD, "ref": "feature", "repo": {"full_name": REPO}}})
+    fake.add_pull(
+        REPO,
+        PR,
+        {"state": state, "head": {"sha": HEAD, "ref": "feature", "repo": {"full_name": REPO}}, "base": {"sha": BASE}},
+    )
     fake.accept_writes(REPO)
     return fake
 
 
 def comments(fake: FakeGitHub) -> list[str]:
     return [c.json["body"] for c in fake.requests("POST", f"repos/{REPO}/issues/{{number}}/comments")]
-
-
-class ApplyRecorder:
-    def __init__(self, result: autofix.AutofixResult | Exception) -> None:
-        self.result = result
-        self.calls: list[dict[str, Any]] = []
-
-    def __call__(self, gh: Any, repo: str, **kwargs: Any) -> autofix.AutofixResult:
-        self.calls.append({"repo": repo, **kwargs})
-        if isinstance(self.result, Exception):
-            raise self.result
-        return self.result
 
 
 @pytest.mark.parametrize(
@@ -148,86 +138,6 @@ def test_non_command_is_a_no_op(tmp_path: Path, monkeypatch: pytest.MonkeyPatch,
     assert commands.main(command_args()) == 0
     assert fake.calls == []
     assert read_outputs(outputs) == {"command": ""}
-
-
-def test_autofix_uses_latest_completed_run_with_artifact(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    fake = pull_fake()
-    fake.add_run(REPO, 600, HEAD)
-    fake.add_artifact(REPO, 600, b"zip")
-    fake.add_run(REPO, 601, HEAD)
-    fake.add_run(REPO, 602, HEAD, status="in_progress", conclusion=None)
-    fake.add_artifact(REPO, 602, b"zip")
-    fake.add_run(REPO, 603, "b" * 40)
-    fake.add_artifact(REPO, 603, b"zip")
-    recorder = ApplyRecorder(autofix.AutofixResult(True, "c" * 40, False, "pushed"))
-    monkeypatch.setattr(autofix, "apply", recorder)
-    monkeypatch.setenv("CROPSHARE_PUSH_TOKEN", "push-token")
-    outputs = configure(tmp_path, monkeypatch, fake, comment_event("cropshare autofix"))
-    assert commands.main(command_args(app_slug="fixer", retrigger="always")) == 0
-    assert recorder.calls == [
-        {
-            "repo": REPO,
-            "run_id": 600,
-            "expected_sha": HEAD,
-            "pr": PR,
-            "force": True,
-            "app_slug": "fixer",
-            "push_token": "push-token",
-            "retrigger": "always",
-            "run_url": f"https://github.test/{REPO}/actions/runs/600",
-        }
-    ]
-    reactions = fake.requests("POST", f"repos/{REPO}/issues/comments/{COMMENT_ID}/reactions")
-    assert [c.json for c in reactions] == [{"content": "+1"}]
-    runs_calls = fake.requests("GET", f"repos/{REPO}/actions/workflows/cropshare.yml/runs")
-    assert [c.query["head_sha"] for c in runs_calls] == [HEAD]
-    assert comments(fake) == []
-    assert read_outputs(outputs) == {"command": "autofix"}
-
-
-def test_pull_request_opener_is_authorised(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    fake = pull_fake()
-    fake.add_run(REPO, 600, HEAD)
-    fake.add_artifact(REPO, 600, b"zip")
-    recorder = ApplyRecorder(autofix.AutofixResult(True, "c" * 40, False, "pushed"))
-    monkeypatch.setattr(autofix, "apply", recorder)
-    event = comment_event("cropshare autofix", association="NONE", login="ada", opener="ada")
-    configure(tmp_path, monkeypatch, fake, event)
-    assert commands.main(command_args()) == 0
-    assert len(recorder.calls) == 1
-
-
-def test_autofix_without_artifact_comments_nothing_to_fix(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    fake = pull_fake()
-    fake.add_run(REPO, 600, HEAD, conclusion="success")
-    recorder = ApplyRecorder(autofix.AutofixResult(True, "", False, ""))
-    monkeypatch.setattr(autofix, "apply", recorder)
-    configure(tmp_path, monkeypatch, fake, comment_event("cropshare autofix"))
-    assert commands.main(command_args()) == 0
-    assert recorder.calls == []
-    assert len(comments(fake)) == 1
-    assert "nothing to fix" in comments(fake)[0]
-
-
-def test_autofix_not_pushed_is_reported(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    fake = pull_fake()
-    fake.add_run(REPO, 600, HEAD)
-    fake.add_artifact(REPO, 600, b"zip")
-    monkeypatch.setattr(autofix, "apply", ApplyRecorder(autofix.AutofixResult(False, "", False, "fork says no")))
-    configure(tmp_path, monkeypatch, fake, comment_event("cropshare autofix"))
-    assert commands.main(command_args()) == 0
-    assert comments(fake) == ["`cropshare autofix` did not push: fork says no"]
-
-
-def test_autofix_failure_is_reported(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    fake = pull_fake()
-    fake.add_run(REPO, 600, HEAD)
-    fake.add_artifact(REPO, 600, b"zip")
-    monkeypatch.setattr(autofix, "apply", ApplyRecorder(autofix.ArtifactError("hostile")))
-    monkeypatch.setenv("GITHUB_RUN_ID", "999")
-    configure(tmp_path, monkeypatch, fake, comment_event("cropshare autofix"))
-    assert commands.main(command_args()) == 1
-    assert comments(fake) == [f"`cropshare autofix` failed. See [the workflow run](https://github.test/{REPO}/actions/runs/999)."]
 
 
 def test_closed_pull_request_is_ignored(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
@@ -288,22 +198,92 @@ def test_reaction_failure_does_not_stop_the_command(tmp_path: Path, monkeypatch:
     assert len(fake.requests("POST", f"repos/{REPO}/actions/runs/{{id}}/rerun")) == 1
 
 
-def test_autofix_command_end_to_end_forces_fix(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    scn = make_scenario(tmp_path, config_text="ci:\n  autofix_prs: false\nrepos: []\n")
-    scn.publish(scn.artifact())
-    configure(tmp_path, monkeypatch, scn.fake, comment_event("cropshare autofix"), server_url=scn.server.url)
+def test_run_finds_check_by_referenced_workflow(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    fake = pull_fake()
+    fake.add_run(REPO, 810, HEAD, workflow="lint.yml", referenced_workflows=[])
+    fake.add_run(REPO, 800, HEAD, workflow="renamed-check.yml")
+    configure(tmp_path, monkeypatch, fake, comment_event("cropshare run"))
+    assert commands.main(command_args(workflow="")) == 0
+    reruns = fake.requests("POST", f"repos/{REPO}/actions/runs/{{id}}/rerun")
+    assert [c.path for c in reruns] == [f"repos/{REPO}/actions/runs/800/rerun"]
+    assert fake.requests("GET", f"repos/{REPO}/actions/workflows/{{workflow}}/runs") == []
+
+
+def test_run_skips_runs_held_for_approval(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    fake = pull_fake()
+    fake.add_run(REPO, 820, HEAD, workflow="renamed-check.yml", conclusion="success")
+    fake.add_run(REPO, 830, HEAD, workflow="renamed-check.yml", conclusion="action_required")
+    configure(tmp_path, monkeypatch, fake, comment_event("cropshare run"))
+    assert commands.main(command_args(workflow="")) == 0
+    reruns = fake.requests("POST", f"repos/{REPO}/actions/runs/{{id}}/rerun")
+    assert [c.path for c in reruns] == [f"repos/{REPO}/actions/runs/820/rerun"]
+
+
+def test_autofix_hands_the_pull_request_to_the_check(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    fake = pull_fake()
+    outputs = configure(tmp_path, monkeypatch, fake, comment_event("cropshare autofix"))
     assert commands.main(command_args()) == 0
-    new_head = scn.branch_head()
-    assert new_head != scn.head
-    statuses = scn.fake.requests("POST", f"repos/{REPO}/statuses/{{sha}}")
-    assert [(c.path.rsplit("/", 1)[1], c.json["state"]) for c in statuses] == [(new_head, "success")]
-    assert comments(scn.fake) == []
+    assert read_outputs(outputs) == {"command": "autofix", "pr": str(PR), "head_sha": HEAD, "base_sha": BASE}
+    assert len(fake.requests("POST", f"repos/{REPO}/issues/comments/{COMMENT_ID}/reactions")) == 1
+    assert fake.requests("GET", f"repos/{REPO}/actions/runs") == []
+    assert comments(fake) == []
 
 
-def test_autofix_command_with_hostile_artifact(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    scn = make_scenario(tmp_path)
-    scn.publish(make_zip({"../../escape": b"x"}))
-    configure(tmp_path, monkeypatch, scn.fake, comment_event("cropshare autofix"), server_url=scn.server.url)
-    assert commands.main(command_args()) == 1
-    assert scn.branch_head() == scn.head
-    assert "failed" in comments(scn.fake)[0]
+def test_pull_request_opener_is_authorised(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    fake = pull_fake()
+    event = comment_event("cropshare autofix", association="NONE", login="ada", opener="ada")
+    outputs = configure(tmp_path, monkeypatch, fake, event)
+    assert commands.main(command_args()) == 0
+    assert read_outputs(outputs)["command"] == "autofix"
+
+
+def workflow_run_event(head_repo: str, conclusion: str = "failure", event: str = "pull_request") -> dict[str, Any]:
+    return {
+        "action": "completed",
+        "workflow_run": {
+            "id": 900,
+            "event": event,
+            "conclusion": conclusion,
+            "head_sha": HEAD,
+            "head_branch": "feature",
+            "head_repository": {"full_name": head_repo},
+        },
+    }
+
+
+def fork_pull_fake() -> FakeGitHub:
+    fake = FakeGitHub()
+    pull = {
+        "number": PR,
+        "head": {"sha": HEAD, "ref": "feature", "repo": {"full_name": "contributor/repo"}},
+        "base": {"sha": BASE},
+    }
+    fake.route("GET", f"repos/{REPO}/pulls", [])
+    fake.route("GET", f"repos/{REPO}/pulls", [pull], query={"head": "contributor:feature"})
+    return fake
+
+
+def run_fork(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, fake: FakeGitHub, event: dict[str, Any]) -> dict[str, str]:
+    outputs = configure(tmp_path, monkeypatch, fake, event)
+    monkeypatch.setenv("GITHUB_EVENT_NAME", "workflow_run")
+    assert commands.fork_main(argparse.Namespace()) == 0
+    return read_outputs(outputs)
+
+
+def test_fork_check_failure_is_resolved(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    values = run_fork(tmp_path, monkeypatch, fork_pull_fake(), workflow_run_event("contributor/repo"))
+    assert values == {"pr": str(PR), "head_sha": HEAD, "base_sha": BASE}
+
+
+@pytest.mark.parametrize(
+    "event",
+    [
+        workflow_run_event(REPO),
+        workflow_run_event("contributor/repo", conclusion="success"),
+        workflow_run_event("contributor/repo", event="push"),
+        workflow_run_event("someone-else/repo"),
+    ],
+)
+def test_fork_resolution_ignores_other_runs(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, event: dict[str, Any]) -> None:
+    values = run_fork(tmp_path, monkeypatch, fork_pull_fake(), event)
+    assert values == {"pr": "", "head_sha": "", "base_sha": ""}

@@ -8,23 +8,47 @@ on:
         type: string
         default: ''
       fix-runs-on:
-        description: 'Runner selection for the trusted jobs as JSON: "self-hosted", ["self-hosted","linux"] or {"group":"cropshare-trusted"}.'
+        description: 'Runner selection for the trusted jobs as JSON: "ubuntu-latest", ["self-hosted","linux"] or {"group":"cropshare-trusted"}.'
         type: string
         default: '"ubuntu-latest"'
       fix-runner-group:
-        description: Runner group for the trusted fix jobs. When set it takes precedence over the JSON runner selection.
+        description: Runner group for the trusted jobs. When set it takes precedence over fix-runs-on.
         type: string
         default: ''
       fix-runner-labels:
-        description: 'Labels required within the runner group: one label such as linux, or a JSON list such as ["linux","x64"].'
+        description: 'Labels required within the trusted runner group: one label such as linux, or a JSON list such as ["linux","x64"].'
         type: string
         default: ''
-      workflow:
-        description: File name of the check workflow in the calling repository.
+      runs-on:
+        description: Runner selection, as JSON, for the hooks job when a fork pull request or a cropshare autofix comment re-runs the check.
         type: string
-        default: cropshare.yml
+        default: '"ubuntu-latest"'
+      runner-group:
+        description: Runner group for that hooks job. When set it takes precedence over runs-on.
+        type: string
+        default: ''
+      runner-labels:
+        description: Labels required within that runner group.
+        type: string
+        default: ''
+      check-image:
+        description: Container image for that hooks job. An empty string runs it on the runner host.
+        type: string
+        default: ghcr.io/pre-commit-ci/runner-image:latest-full
+      sandbox:
+        description: none or docker, for that hooks job.
+        type: string
+        default: none
+      sandbox-image:
+        description: Image for the docker sandbox of that hooks job.
+        type: string
+        default: ghcr.io/pre-commit-ci/runner-image:latest-full
+      workflow:
+        description: Optional file name of the check workflow for cropshare run. Empty finds the check run for the commit by the reusable workflow it calls.
+        type: string
+        default: ''
       retrigger:
-        description: "never pushes same-repository fixes with GITHUB_TOKEN and posts the status itself; always pushes with the push token so CI runs again."
+        description: Passed to the check when a cropshare autofix comment re-runs it.
         type: string
         default: never
       autoupdate-sandbox:
@@ -37,7 +61,7 @@ on:
         default: ghcr.io/pre-commit-ci/runner-image:latest-full
     secrets:
       push-token:
-        description: Personal access token used to push fixes and open update pull requests.
+        description: Personal access token used to push fixes to forks and open update pull requests.
         required: false
       app-client-id:
         description: GitHub App client id; with app-private-key, an installation token replaces push-token.
@@ -49,52 +73,60 @@ on:
 permissions: {}
 
 jobs:
-  autofix:
-    name: autofix
+  fork:
+    name: fork
     if: >-
       github.event_name == 'workflow_run' &&
-      (github.event.workflow_run.conclusion == 'success' || github.event.workflow_run.conclusion == 'failure')
+      github.event.workflow_run.event == 'pull_request' &&
+      github.event.workflow_run.conclusion == 'failure' &&
+      github.event.workflow_run.head_repository.full_name != github.repository
     runs-on: ${{ inputs.fix-runner-group != '' && fromJSON(inputs.fix-runner-labels != '' && format('{{"group":{0},"labels":{1}}}', toJSON(inputs.fix-runner-group), startsWith(inputs.fix-runner-labels, '[') && inputs.fix-runner-labels || toJSON(inputs.fix-runner-labels)) || format('{{"group":{0}}}', toJSON(inputs.fix-runner-group))) || fromJSON(inputs.fix-runs-on) }}
     permissions:
-      contents: write
-      statuses: write
-      actions: read
       pull-requests: read
-    concurrency:
-      group: cropshare-fix-${{ github.event.workflow_run.pull_requests[0].number || format('{0}:{1}', github.event.workflow_run.head_repository.full_name, github.event.workflow_run.head_branch) }}
-      cancel-in-progress: false
-    env:
-      CROPSHARE_APP_CLIENT_ID: ${{ secrets.app-client-id }}
+    outputs:
+      pr: ${{ steps.resolve.outputs.pr }}
+      head-sha: ${{ steps.resolve.outputs.head_sha }}
+      base-sha: ${{ steps.resolve.outputs.base_sha }}
     steps:
       - name: Set up cropshare
-        uses: cropshareci/hooks/actions/setup@v1
+        uses: cropshareci/hooks/actions/setup@main
         with:
           version: ${{ inputs.cropshare-version }}
 
-      - name: Create GitHub App token
-        id: app-token
-        if: env.CROPSHARE_APP_CLIENT_ID != ''
-        uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc
-        with:
-          client-id: ${{ secrets.app-client-id }}
-          private-key: ${{ secrets.app-private-key }}
-
-      - name: Apply autofix
+      - name: Find the fork pull request
+        id: resolve
         env:
           GITHUB_TOKEN: ${{ github.token }}
-          CROPSHARE_PUSH_TOKEN: ${{ steps.app-token.outputs.token || secrets.push-token }}
-          CROPSHARE_APP_SLUG: ${{ steps.app-token.outputs.app-slug }}
-          CROPSHARE_RUN_ID: ${{ github.event.workflow_run.id }}
-          CROPSHARE_EXPECTED_SHA: ${{ github.event.workflow_run.head_sha }}
-          CROPSHARE_CONCLUSION: ${{ github.event.workflow_run.conclusion }}
-          CROPSHARE_RETRIGGER: ${{ inputs.retrigger }}
-        run: |
-          cropshare autofix \
-            --run-id "$CROPSHARE_RUN_ID" \
-            --expected-sha "$CROPSHARE_EXPECTED_SHA" \
-            --conclusion "$CROPSHARE_CONCLUSION" \
-            --retrigger "$CROPSHARE_RETRIGGER" \
-            --app-slug "$CROPSHARE_APP_SLUG"
+        run: cropshare fork
+
+  fork-fix:
+    name: fork autofix
+    needs: fork
+    if: needs.fork.outputs.pr != ''
+    permissions:
+      contents: write
+      statuses: write
+      pull-requests: read
+    uses: cropshareci/hooks/.github/workflows/check.yml@main
+    with:
+      cropshare-version: ${{ inputs.cropshare-version }}
+      runs-on: ${{ inputs.runs-on }}
+      runner-group: ${{ inputs.runner-group }}
+      runner-labels: ${{ inputs.runner-labels }}
+      fix-runs-on: ${{ inputs.fix-runs-on }}
+      fix-runner-group: ${{ inputs.fix-runner-group }}
+      fix-runner-labels: ${{ inputs.fix-runner-labels }}
+      image: ${{ inputs.check-image }}
+      sandbox: ${{ inputs.sandbox }}
+      sandbox-image: ${{ inputs.sandbox-image }}
+      retrigger: always
+      pr: ${{ fromJSON(needs.fork.outputs.pr) }}
+      head-sha: ${{ needs.fork.outputs.head-sha }}
+      base-sha: ${{ needs.fork.outputs.base-sha }}
+    secrets:
+      push-token: ${{ secrets.push-token }}
+      app-client-id: ${{ secrets.app-client-id }}
+      app-private-key: ${{ secrets.app-private-key }}
 
   command:
     name: command
@@ -105,42 +137,57 @@ jobs:
       startsWith(github.event.comment.body, 'cropshare ')
     runs-on: ${{ inputs.fix-runner-group != '' && fromJSON(inputs.fix-runner-labels != '' && format('{{"group":{0},"labels":{1}}}', toJSON(inputs.fix-runner-group), startsWith(inputs.fix-runner-labels, '[') && inputs.fix-runner-labels || toJSON(inputs.fix-runner-labels)) || format('{{"group":{0}}}', toJSON(inputs.fix-runner-group))) || fromJSON(inputs.fix-runs-on) }}
     permissions:
-      contents: write
-      statuses: write
       actions: write
-      pull-requests: write
+      contents: read
       issues: write
-    concurrency:
-      group: cropshare-fix-${{ github.event.issue.number }}
-      cancel-in-progress: false
-    env:
-      CROPSHARE_APP_CLIENT_ID: ${{ secrets.app-client-id }}
+      pull-requests: write
+    outputs:
+      command: ${{ steps.command.outputs.command }}
+      pr: ${{ steps.command.outputs.pr }}
+      head-sha: ${{ steps.command.outputs.head_sha }}
+      base-sha: ${{ steps.command.outputs.base_sha }}
     steps:
       - name: Set up cropshare
-        uses: cropshareci/hooks/actions/setup@v1
+        uses: cropshareci/hooks/actions/setup@main
         with:
           version: ${{ inputs.cropshare-version }}
 
-      - name: Create GitHub App token
-        id: app-token
-        if: env.CROPSHARE_APP_CLIENT_ID != ''
-        uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc
-        with:
-          client-id: ${{ secrets.app-client-id }}
-          private-key: ${{ secrets.app-private-key }}
-
-      - name: Handle comment
+      - name: Handle the comment
+        id: command
         env:
           GITHUB_TOKEN: ${{ github.token }}
-          CROPSHARE_PUSH_TOKEN: ${{ steps.app-token.outputs.token || secrets.push-token }}
-          CROPSHARE_APP_SLUG: ${{ steps.app-token.outputs.app-slug }}
           CROPSHARE_WORKFLOW: ${{ inputs.workflow }}
-          CROPSHARE_RETRIGGER: ${{ inputs.retrigger }}
-        run: |
-          cropshare command \
-            --workflow "$CROPSHARE_WORKFLOW" \
-            --retrigger "$CROPSHARE_RETRIGGER" \
-            --app-slug "$CROPSHARE_APP_SLUG"
+        run: cropshare command --workflow "$CROPSHARE_WORKFLOW"
+
+  comment-autofix:
+    name: comment autofix
+    needs: command
+    if: needs.command.outputs.command == 'autofix' && needs.command.outputs.pr != ''
+    permissions:
+      contents: write
+      statuses: write
+      pull-requests: read
+    uses: cropshareci/hooks/.github/workflows/check.yml@main
+    with:
+      cropshare-version: ${{ inputs.cropshare-version }}
+      runs-on: ${{ inputs.runs-on }}
+      runner-group: ${{ inputs.runner-group }}
+      runner-labels: ${{ inputs.runner-labels }}
+      fix-runs-on: ${{ inputs.fix-runs-on }}
+      fix-runner-group: ${{ inputs.fix-runner-group }}
+      fix-runner-labels: ${{ inputs.fix-runner-labels }}
+      image: ${{ inputs.check-image }}
+      sandbox: ${{ inputs.sandbox }}
+      sandbox-image: ${{ inputs.sandbox-image }}
+      retrigger: ${{ inputs.retrigger }}
+      pr: ${{ fromJSON(needs.command.outputs.pr) }}
+      head-sha: ${{ needs.command.outputs.head-sha }}
+      base-sha: ${{ needs.command.outputs.base-sha }}
+      force-autofix: true
+    secrets:
+      push-token: ${{ secrets.push-token }}
+      app-client-id: ${{ secrets.app-client-id }}
+      app-private-key: ${{ secrets.app-private-key }}
 
   autoupdate:
     name: autoupdate
@@ -156,7 +203,7 @@ jobs:
       CROPSHARE_APP_CLIENT_ID: ${{ secrets.app-client-id }}
     steps:
       - name: Set up cropshare
-        uses: cropshareci/hooks/actions/setup@v1
+        uses: cropshareci/hooks/actions/setup@main
         with:
           version: ${{ inputs.cropshare-version }}
 

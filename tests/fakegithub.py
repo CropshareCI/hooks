@@ -18,6 +18,7 @@ from cropshare.github import GitHub
 from cropshare.github import Response
 
 API_URL = "https://api.github.test"
+CHECK_WORKFLOW = "cropshareci/hooks/.github/workflows/check.yml"
 BLOB_URL = "https://blobs.github.test"
 
 
@@ -79,6 +80,7 @@ class FakeGitHub:
         self.calls: list[Call] = []
         self._artifacts: dict[tuple[str, int], list[dict[str, Any]]] = {}
         self._runs: dict[tuple[str, str], list[dict[str, Any]]] = {}
+        self._all_runs: dict[str, list[dict[str, Any]]] = {}
         self._next_id = 1000
 
     def client(self, token: str = "api-token", server_url: str = "https://github.test") -> GitHub:
@@ -163,9 +165,11 @@ class FakeGitHub:
             "event": "pull_request",
             "html_url": f"https://github.test/{repo}/actions/runs/{run_id}",
             "created_at": f"2026-12-16T00:00:{run_id % 60:02d}Z",
+            "referenced_workflows": [{"path": f"{CHECK_WORKFLOW}@v1", "sha": "0" * 40, "ref": "refs/tags/v1"}],
             **fields,
         }
         self.route("GET", f"repos/{repo}/actions/runs/{run_id}", run)
+        self._repository_runs(repo).append(run)
         key = (repo, workflow)
         if key not in self._runs:
             self._runs[key] = []
@@ -180,6 +184,19 @@ class FakeGitHub:
         self._runs[key].append(run)
         self._artifact_list(repo, run_id)
         return run
+
+    def _repository_runs(self, repo: str) -> list[dict[str, Any]]:
+        if repo not in self._all_runs:
+            self._all_runs[repo] = []
+            runs = self._all_runs[repo]
+
+            def list_runs(call: Call) -> Any:
+                sha = call.query.get("head_sha")
+                selected = [r for r in runs if sha is None or r["head_sha"] == sha]
+                return {"total_count": len(selected), "workflow_runs": list(reversed(selected))}
+
+            self.route("GET", f"repos/{repo}/actions/runs", handler=list_runs)
+        return self._all_runs[repo]
 
     def _artifact_list(self, repo: str, run_id: int) -> list[dict[str, Any]]:
         key = (repo, run_id)
