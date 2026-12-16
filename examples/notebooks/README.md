@@ -4,8 +4,8 @@ A ready-to-copy setup that keeps Jupyter notebook outputs out of your git histor
 
 ```
 examples/notebooks/
-├── .github/workflows/cropshare.yml       check workflow (copy of templates/cropshare.yml)
-├── .github/workflows/cropshare-fix.yml   autofix, comment commands, autoupdate
+├── .github/workflows/cropshare.yml       check and autofix (copy of templates/cropshare.yml)
+├── .github/workflows/cropshare-fix.yml   fork fixes, comment commands, autoupdate
 ├── .pre-commit-config.yaml               nbstripout + history_rewrite
 └── analysis.ipynb                        sample notebook, stored without outputs
 ```
@@ -43,10 +43,16 @@ Someone opens a pull request with two commits, each saving `analysis.ipynb` with
 | Add analysis notebook | you | 1 |
 | Rework analysis | you | 1 |
 
-1. The `cropshare` check runs nbstripout, fails, and uploads the cleaned commits as an artifact.
-2. The `cropshare fix` workflow verifies them (same number of commits, same authors, dates and
-   messages, only `*.ipynb` files changed) and force-pushes them to the pull request branch.
+1. The `pre-commit` job of the `cropshare` check runs nbstripout on every commit, fails, and hands
+   the cleaned commits to the `autofix` job of the same run.
+2. The `autofix` job verifies them (same number of commits, same authors, dates and messages, only
+   `*.ipynb` files changed). It pushes one commit recording the fix archive under `.cropshare/`,
+   then force-pushes the cleaned commits over it. The pull request timeline shows "force-pushed
+   from [cropshare] record the autofix ..." as a record of what changed.
 3. The `cropshare/pre-commit` status on the new head turns green. No second CI run starts.
+
+For a pull request from a fork, the same happens in the `cropshare fix` workflow after the fork's
+check fails, and it needs a push token (see [tokens and security](../../docs/tokens-and-security.md)).
 
 Afterwards the pull request has the same two commits, rewritten:
 
