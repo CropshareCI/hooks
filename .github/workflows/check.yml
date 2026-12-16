@@ -1,0 +1,114 @@
+name: cropshare check
+
+on:
+  workflow_call:
+    inputs:
+      runs-on:
+        description: 'Runner selection as JSON: "self-hosted", ["self-hosted","linux"] or {"group":"cropshare","labels":["linux"]}.'
+        type: string
+        default: '"self-hosted"'
+      image:
+        description: Container image the job runs in. An empty string runs the job directly on the runner host.
+        type: string
+        default: ghcr.io/pre-commit-ci/runner-image:latest-full
+      sandbox:
+        description: "none runs hooks in the job environment; docker runs them in a network-less container (needs Docker on the host, so set image to '')."
+        type: string
+        default: none
+      sandbox-image:
+        description: Image used for the docker sandbox.
+        type: string
+        default: ghcr.io/pre-commit-ci/runner-image:latest-full
+      install-timeout:
+        description: Seconds allowed for installing hook environments.
+        type: number
+        default: 900
+      run-timeout:
+        description: Seconds allowed for running the hooks.
+        type: number
+        default: 900
+
+permissions:
+  contents: read
+
+jobs:
+  hooks:
+    name: pre-commit
+    runs-on: ${{ fromJSON(inputs.runs-on) }}
+    container: ${{ inputs.image }}
+    permissions:
+      contents: read
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - name: Check out the commit under test
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          fetch-depth: 1
+
+      - name: Set up cropshare
+        uses: cropshareci/hooks/actions/setup@v1
+
+      - name: Prepare paths
+        run: |
+          echo "PRE_COMMIT_HOME=$RUNNER_TEMP/cropshare-pre-commit" >> "$GITHUB_ENV"
+          echo "CROPSHARE_ARTIFACT_DIR=$RUNNER_TEMP/cropshare-artifact" >> "$GITHUB_ENV"
+
+      - name: Validate configuration
+        id: config
+        run: cropshare config
+
+      - name: Restore hook environments
+        id: cache
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
+        with:
+          path: ${{ env.PRE_COMMIT_HOME }}
+          key: cropshare-${{ runner.os }}-${{ runner.arch }}-${{ inputs.image || 'host' }}-${{ inputs.sandbox }}-${{ inputs.sandbox-image }}-${{ hashFiles('.pre-commit-config.yaml') }}
+          restore-keys: |
+            cropshare-${{ runner.os }}-${{ runner.arch }}-${{ inputs.image || 'host' }}-${{ inputs.sandbox }}-${{ inputs.sandbox-image }}-
+
+      - name: Run hooks
+        id: run
+        env:
+          CROPSHARE_PR: ${{ github.event.pull_request.number || 0 }}
+          CROPSHARE_BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          CROPSHARE_SANDBOX: ${{ inputs.sandbox }}
+          CROPSHARE_SANDBOX_IMAGE: ${{ inputs.sandbox-image }}
+          CROPSHARE_INSTALL_TIMEOUT: ${{ inputs.install-timeout }}
+          CROPSHARE_RUN_TIMEOUT: ${{ inputs.run-timeout }}
+        run: |
+          cropshare run \
+            --pr "$CROPSHARE_PR" \
+            --base-sha "$CROPSHARE_BASE_SHA" \
+            --artifact-dir "$CROPSHARE_ARTIFACT_DIR" \
+            --sandbox "$CROPSHARE_SANDBOX" \
+            --image "$CROPSHARE_SANDBOX_IMAGE" \
+            --install-timeout "$CROPSHARE_INSTALL_TIMEOUT" \
+            --run-timeout "$CROPSHARE_RUN_TIMEOUT"
+
+      - name: Save hook environments
+        if: always() && steps.cache.outputs.cache-hit != 'true' && (steps.run.outputs.result == 'passed' || steps.run.outputs.result == 'failed')
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
+        with:
+          path: ${{ env.PRE_COMMIT_HOME }}
+          key: ${{ steps.cache.outputs.cache-primary-key }}
+
+      - name: Upload autofix
+        if: always() && steps.run.outputs.fixable == 'true'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: cropshare-autofix
+          path: ${{ env.CROPSHARE_ARTIFACT_DIR }}
+          retention-days: 7
+          include-hidden-files: false
+          if-no-files-found: error
+
+      - name: Return file ownership to the runner user
+        if: always() && inputs.image != ''
+        run: |
+          owner="$(stat -c '%u:%g' "$RUNNER_WORKSPACE")"
+          if [ "$(id -u)" = 0 ] && [ "$owner" != "0:0" ]; then
+            chown -R "$owner" "$GITHUB_WORKSPACE" "$RUNNER_TEMP" || true
+          fi

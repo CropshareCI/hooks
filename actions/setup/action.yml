@@ -1,0 +1,20 @@
+name: Cropshare hooks setup
+description: Install the cropshare command line tool into a virtual environment and put it on PATH.
+author: cropshareci
+runs:
+  using: composite
+  steps:
+    - name: Install cropshare
+      shell: bash
+      run: |
+        set -euo pipefail
+        venv="$RUNNER_TEMP/cropshare-venv"
+        source_dir="$(cd "$GITHUB_ACTION_PATH/../.." && pwd)"
+        if ! python3 -m venv "$venv"; then
+          echo "python3 -m venv is unavailable, falling back to virtualenv"
+          rm -rf "$venv"
+          python3 -m virtualenv "$venv"
+        fi
+        "$venv/bin/python" -m pip install --quiet --disable-pip-version-check "${source_dir}[hooks]"
+        echo "$venv/bin" >> "$GITHUB_PATH"
+        "$venv/bin/cropshare" --help > /dev/null
