@@ -145,8 +145,11 @@ author of the pull request, and acknowledged with a reaction.
 
 ## Tokens and retriggering
 
-GitHub does not start new workflow runs for pushes made with the workflow's `GITHUB_TOKEN`. This
-decides how an autofix push is checked.
+GitHub does not run workflows for pushes made with the workflow's `GITHUB_TOKEN`. It still records
+a `pull_request` run for such a push, but holds it as "action required" (awaiting approval) instead
+of running it, so the pull request shows a workflow awaiting approval. Leave it unapproved: the
+`cropshare/pre-commit` status already covers the fix commit. This decides how an autofix push is
+checked.
 
 - `retrigger: never` (default): fixes to same-repository pull requests are pushed with
   `GITHUB_TOKEN`, so no second CI run starts. Cropshare posts the `cropshare/pre-commit` status on
@@ -174,7 +177,10 @@ The fix workflow posts the status for every completed check run, including pushe
 branch.
 
 Autoupdate pull requests opened with a push token get normal CI runs. Without one they are opened
-with `GITHUB_TOKEN` and you need to close and reopen them (or push to them) to start CI.
+with `GITHUB_TOKEN` and get no run; start one with `workflow_dispatch` of your check workflow on the
+`cropshare-update-config` branch, or close and reopen the pull request. Opening them with
+`GITHUB_TOKEN` also needs "Allow GitHub Actions to create and approve pull requests" enabled for the
+organisation and the repository.
 
 ## Runner targeting
 
