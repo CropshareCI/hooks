@@ -202,6 +202,12 @@ Set them once as organisation variables to point every repository at a runner gr
 variable with the same name overrides the organisation one. Runner groups must allow the
 repository, and public repositories need the group's "Allow public repositories" setting.
 
+GitHub does not pass configuration variables to workflows triggered by pull requests from forks, so
+fork pull requests always run the check on the template's fallback, `"ubuntu-latest"`. To send fork
+pull requests to your own runners too, replace the fallback in your copy of `cropshare.yml`, for
+example `runs-on: ${{ vars.CROPSHARE_RUNS_ON || '{"group":"cropshare-forks"}' }}`. Use ephemeral
+runners for that group, since fork pull requests run code from outside your organisation.
+
 ### Container or host
 
 The check job runs in the image given by `image`. Passing an empty string runs it directly on the
