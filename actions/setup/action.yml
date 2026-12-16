@@ -10,7 +10,7 @@ runs:
         set -euo pipefail
         venv="$RUNNER_TEMP/cropshare-venv"
         source_dir="$(cd "$GITHUB_ACTION_PATH/../.." && pwd)"
-        if ! python3 -m venv "$venv"; then
+        if ! python3 -m venv "$venv" 2>/dev/null; then
           echo "python3 -m venv is unavailable, falling back to virtualenv"
           rm -rf "$venv"
           python3 -m virtualenv "$venv"

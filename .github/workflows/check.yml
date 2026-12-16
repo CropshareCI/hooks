@@ -78,6 +78,9 @@ jobs:
           CROPSHARE_SANDBOX_IMAGE: ${{ inputs.sandbox-image }}
           CROPSHARE_INSTALL_TIMEOUT: ${{ inputs.install-timeout }}
           CROPSHARE_RUN_TIMEOUT: ${{ inputs.run-timeout }}
+          GIT_CONFIG_COUNT: '1'
+          GIT_CONFIG_KEY_0: safe.directory
+          GIT_CONFIG_VALUE_0: '*'
         run: |
           cropshare run \
             --pr "$CROPSHARE_PR" \
