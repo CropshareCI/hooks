@@ -103,7 +103,7 @@ jobs:
       base-sha: ${{ steps.resolve.outputs.base_sha }}
     steps:
       - name: Set up cropshare
-        uses: cropshareci/hooks/actions/setup@main
+        uses: cropshareci/hooks/actions/setup@v2.0.0
         with:
           version: ${{ inputs.cropshare-version }}
 
@@ -121,7 +121,7 @@ jobs:
       contents: write
       statuses: write
       pull-requests: read
-    uses: cropshareci/hooks/.github/workflows/check.yml@main
+    uses: cropshareci/hooks/.github/workflows/check.yml@v2.0.0
     with:
       cropshare-version: ${{ inputs.cropshare-version }}
       runs-on: ${{ inputs.runs-on }}
@@ -164,7 +164,7 @@ jobs:
       base-sha: ${{ steps.command.outputs.base_sha }}
     steps:
       - name: Set up cropshare
-        uses: cropshareci/hooks/actions/setup@main
+        uses: cropshareci/hooks/actions/setup@v2.0.0
         with:
           version: ${{ inputs.cropshare-version }}
 
@@ -183,7 +183,7 @@ jobs:
       contents: write
       statuses: write
       pull-requests: read
-    uses: cropshareci/hooks/.github/workflows/check.yml@main
+    uses: cropshareci/hooks/.github/workflows/check.yml@v2.0.0
     with:
       cropshare-version: ${{ inputs.cropshare-version }}
       runs-on: ${{ inputs.runs-on }}
@@ -221,7 +221,7 @@ jobs:
       CROPSHARE_APP_CLIENT_ID: ${{ secrets.app-client-id }}
     steps:
       - name: Set up cropshare
-        uses: cropshareci/hooks/actions/setup@main
+        uses: cropshareci/hooks/actions/setup@v2.0.0
         with:
           version: ${{ inputs.cropshare-version }}
 

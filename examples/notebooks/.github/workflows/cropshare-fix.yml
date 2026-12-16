@@ -19,7 +19,7 @@ permissions:
 
 jobs:
   cropshare:
-    uses: cropshareci/hooks/.github/workflows/fix.yml@v1
+    uses: cropshareci/hooks/.github/workflows/fix.yml@v2
     with:
       runs-on: ${{ vars.CROPSHARE_RUNS_ON || '"ubuntu-latest"' }}
       runner-group: ${{ vars.CROPSHARE_RUNNER_GROUP }}
