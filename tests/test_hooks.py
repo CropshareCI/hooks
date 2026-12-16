@@ -340,3 +340,66 @@ def test_oversized_fix_is_not_emitted(tmp_path, monkeypatch):
     values = outputs(tmp_path)
     assert values["fix"] == ""
     assert values["fix_too_large"] == "true"
+
+
+def make_branch_with_dirty_base(tmp_path: Path, ci: str) -> tuple[Path, str, str]:
+    origin = tmp_path / "origin"
+    gitutil.init(origin)
+    base = commit_files(
+        origin,
+        {".pre-commit-config.yaml": make_config(ci), "old.txt": "untouched but dirty   \n"},
+        "base",
+        "2026-01-01T00:00:00Z",
+    )
+    commit_files(origin, {"new.txt": "clean\n"}, "add a clean file", "2026-01-02T00:00:00Z")
+    head = gitutil.output("rev-parse", "HEAD", cwd=origin)
+    work = tmp_path / "work"
+    gitutil.init(work)
+    gitutil.git("remote", "add", "origin", origin.as_uri(), cwd=work)
+    gitutil.git("fetch", "--quiet", "--depth=1", "origin", head, cwd=work)
+    gitutil.git("checkout", "--quiet", "FETCH_HEAD", cwd=work)
+    return work, base, head
+
+
+def test_changed_files_only_ignores_untouched_files(tmp_path, monkeypatch):
+    work, base, _ = make_branch_with_dirty_base(tmp_path, "  changed_files_only: true\n")
+    artifact = tmp_path / "artifact"
+    assert run_cli(work, monkeypatch, "--artifact-dir", str(artifact), "--pr", "5", "--base-sha", base) == 0
+    assert outputs(tmp_path)["result"] == "passed"
+    assert (work / "old.txt").read_text() == "untouched but dirty   \n"
+
+
+def test_all_files_is_the_default(tmp_path, monkeypatch):
+    work, base, _ = make_branch_with_dirty_base(tmp_path, "")
+    artifact = tmp_path / "artifact"
+    assert run_cli(work, monkeypatch, "--artifact-dir", str(artifact), "--pr", "5", "--base-sha", base) == 1
+    assert b"old.txt" in (artifact / "cropshare.patch").read_bytes()
+
+
+def test_changed_files_only_still_fixes_changed_files(tmp_path, monkeypatch):
+    origin = tmp_path / "origin"
+    gitutil.init(origin)
+    base = commit_files(
+        origin,
+        {".pre-commit-config.yaml": make_config("  changed_files_only: true\n"), "old.txt": "dirty   \n"},
+        "base",
+        "2026-01-01T00:00:00Z",
+    )
+    commit_files(origin, {"new.txt": "also dirty   \n"}, "add a dirty file", "2026-01-02T00:00:00Z")
+    head = gitutil.output("rev-parse", "HEAD", cwd=origin)
+    work = tmp_path / "work"
+    gitutil.init(work)
+    gitutil.git("remote", "add", "origin", origin.as_uri(), cwd=work)
+    gitutil.git("fetch", "--quiet", "--depth=1", "origin", head, cwd=work)
+    gitutil.git("checkout", "--quiet", "FETCH_HEAD", cwd=work)
+    artifact = tmp_path / "artifact"
+    assert run_cli(work, monkeypatch, "--artifact-dir", str(artifact), "--pr", "5", "--base-sha", base) == 1
+    patch = (artifact / "cropshare.patch").read_bytes()
+    assert b"new.txt" in patch
+    assert b"old.txt" not in patch
+
+
+@pytest.mark.parametrize("base", ["", "0" * 40])
+def test_changed_files_only_without_a_base_checks_everything(tmp_path, monkeypatch, base):
+    work, _, _ = make_branch_with_dirty_base(tmp_path, "  changed_files_only: true\n")
+    assert run_cli(work, monkeypatch, "--base-sha", base) == 1

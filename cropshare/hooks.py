@@ -43,6 +43,7 @@ REWRITE_WORKTREE = "cropshare-rewrite"
 BUNDLE_FILE = "cropshare-rewrite.bundle"
 REMAINING_PATCH_FILE = "cropshare-remaining.patch"
 RUN_ALL_ARGS = ("run", "--all-files", "--show-diff-on-failure", "--color=always")
+NULL_SHA = re.compile(r"0+")
 GIT_SAFE_DIRECTORY_ENV = (
     ("GIT_CONFIG_COUNT", "1"),
     ("GIT_CONFIG_KEY_0", "safe.directory"),
@@ -617,6 +618,21 @@ def _write_artifact(
     return rewrite
 
 
+def hook_scope(ci: config.CIConfig, repo: Path, base_sha: str, head_sha: str) -> tuple[str, ...]:
+    if not ci.changed_files_only:
+        return RUN_ALL_ARGS
+    if not base_sha or NULL_SHA.fullmatch(base_sha):
+        ghactions.notice("changed_files_only: no base commit to compare with, checking all files")
+        return RUN_ALL_ARGS
+    try:
+        base = find_merge_base(repo, base_sha, head_sha)
+    except (RewriteError, gitutil.GitError) as e:
+        ghactions.warning(f"changed_files_only: {e}; checking all files")
+        return RUN_ALL_ARGS
+    ghactions.notice(f"changed_files_only: checking files changed since {base[:12]}")
+    return ("run", "--from-ref", base, "--to-ref", head_sha, "--show-diff-on-failure", "--color=always")
+
+
 def run_hooks(args: argparse.Namespace, repo: Path) -> Outcome:
     try:
         ci, raw = config.load(repo / config.CONFIG_FILE)
@@ -635,7 +651,8 @@ def run_hooks(args: argparse.Namespace, repo: Path) -> Outcome:
     if not install.ok:
         message = _phase_failure("installing hooks", install, args.install_timeout)
         return Outcome("error", log=install.output, truncated=install.truncated, message=message)
-    first = sandbox.run(repo, RUN_ALL_ARGS, args.run_timeout)
+    scope = hook_scope(ci, repo, args.base_sha, head_sha)
+    first = sandbox.run(repo, scope, args.run_timeout)
     if first.timed_out:
         message = _phase_failure("pre-commit run", first, args.run_timeout)
         return Outcome("error", log=first.output, truncated=first.truncated, message=message)
@@ -643,7 +660,7 @@ def run_hooks(args: argparse.Namespace, repo: Path) -> Outcome:
         return Outcome("passed" if first.ok else "failed", log=first.output, truncated=first.truncated, pr=args.pr)
     patch = gitutil.diff_binary(repo)
     with ghactions.group("Running the hooks again on the fixed files"):
-        second = sandbox.run(repo, RUN_ALL_ARGS, args.run_timeout)
+        second = sandbox.run(repo, scope, args.run_timeout)
     outcome = Outcome(
         "failed",
         log=first.output,

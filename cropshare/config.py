@@ -39,6 +39,7 @@ class CIConfig:
     submodules: bool = False
     history_rewrite: tuple[str, ...] = ()
     history_rewrite_notice: bool = True
+    changed_files_only: bool = False
 
     def rewrites(self, path: str) -> bool:
         name = path.rsplit("/", 1)[-1]
@@ -71,6 +72,9 @@ def parse_text(text: str, filename: str = CONFIG_FILE) -> tuple[CIConfig, dict[s
     history_rewrite_notice = user_ci.get("history_rewrite_notice", True)
     if not isinstance(history_rewrite_notice, bool):
         raise ConfigError(f"{filename}: ci.history_rewrite_notice must be true or false")
+    changed_files_only = user_ci.get("changed_files_only", False)
+    if not isinstance(changed_files_only, bool):
+        raise ConfigError(f"{filename}: ci.changed_files_only must be true or false")
     branch = ci["autoupdate_branch"]
     if branch == UPDATE_BRANCH:
         raise ConfigError(f"{filename}: ci.autoupdate_branch cannot be {UPDATE_BRANCH!r}")
@@ -88,6 +92,7 @@ def parse_text(text: str, filename: str = CONFIG_FILE) -> tuple[CIConfig, dict[s
         submodules=ci["submodules"],
         history_rewrite=tuple(history_rewrite),
         history_rewrite_notice=history_rewrite_notice,
+        changed_files_only=changed_files_only,
     )
     return config, raw
 
