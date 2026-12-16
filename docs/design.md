@@ -254,10 +254,22 @@ Decisions made while building, beyond the sections above.
 - With no change, the update branch is deleted even when no pull request is open.
 - A failed autoupdate that changed nothing exits 1 and leaves the pull request alone.
 
-## Cropshare dci (later)
+## Cropshare dci
 
-Gaps found in dci today: no event payload or `GITHUB_*` identity variables, no `workflow_run` /
-`issue_comment`, `runs-on` expressions not evaluated, scalar `container:` unsupported,
-`GITHUB_ACTION_PATH` unset in composite actions, artifacts not shared across runs, providers are
-stubs. `cropshare run` is kept usable from a plain checkout so a dci-native template can call it
-once those land.
+dci runs a repository's `.github/workflows` through its GitHub App bridge, on Cropshare runners
+rather than GitHub Actions self-hosted runners. Point `CROPSHARE_RUNS_ON` at labels the pool
+resolves, for example `["self-hosted","linux","x64"]`.
+
+State as of dci main `f503ab8a`:
+
+- Available: `GITHUB_*` identity variables and the event payload (`GITHUB_EVENT_PATH`), `runs-on`
+  expressions, scalar `container:`, `GITHUB_ACTION_PATH` in composite actions, SHA-pinned remote
+  actions, and remote reusable workflows (`owner/repo/path@ref`) behind the engine flag
+  `--remote-reusable`, which must be on for `uses: cropshareci/hooks/...@v1` to resolve.
+- Missing: `workflow_run` and `issue_comment` triggers, forge write-back with scoped per-job tokens,
+  cross-run `download-artifact`, and an opt-out from reusing a finished job's result for the same
+  repository, commit and job definition.
+
+So on dci today `check.yml` can run, but the `fix.yml` paths (autofix after a check, comment
+commands, scheduled autoupdate) cannot fire until those land. Container `volumes`, `options` and
+`credentials` are still ignored. `cropshare run` stays usable from a plain checkout either way.
