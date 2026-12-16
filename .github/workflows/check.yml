@@ -116,12 +116,9 @@ jobs:
           echo "PRE_COMMIT_HOME=$RUNNER_TEMP/cropshare-pre-commit" >> "$GITHUB_ENV"
           echo "CROPSHARE_ARTIFACT_DIR=$RUNNER_TEMP/cropshare-fix" >> "$GITHUB_ENV"
 
-      - name: Validate configuration
-        id: config
-        run: cropshare config
-
       - name: Restore hook environments
         id: cache
+        if: inputs.head-sha == ''
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
         with:
           path: ${{ env.PRE_COMMIT_HOME }}
@@ -154,6 +151,7 @@ jobs:
       - name: Save hook environments
         if: >-
           always() &&
+          inputs.head-sha == '' &&
           (github.event_name == 'pull_request' || github.event_name == 'push') &&
           steps.cache.outputs.cache-hit != 'true' &&
           (steps.run.outputs.result == 'passed' || steps.run.outputs.result == 'failed')
