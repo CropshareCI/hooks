@@ -140,6 +140,7 @@ class FakeGitHub:
             f"repos/{repo}/statuses/{{sha}}",
             f"repos/{repo}/issues/comments/{{id}}/reactions",
             f"repos/{repo}/issues/{{number}}/comments",
+            f"repos/{repo}/commits/{{sha}}/comments",
         ):
             self.route("POST", path, {"id": 1}, status=201)
         self.route("POST", f"repos/{repo}/actions/runs/{{id}}/rerun", None, status=201)

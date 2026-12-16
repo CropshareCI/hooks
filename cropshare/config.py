@@ -38,6 +38,7 @@ class CIConfig:
     skip: tuple[str, ...] = ()
     submodules: bool = False
     history_rewrite: tuple[str, ...] = ()
+    history_rewrite_notice: bool = True
 
     def rewrites(self, path: str) -> bool:
         name = path.rsplit("/", 1)[-1]
@@ -67,6 +68,9 @@ def parse_text(text: str, filename: str = CONFIG_FILE) -> tuple[CIConfig, dict[s
         history_rewrite = [history_rewrite]
     if not isinstance(history_rewrite, list) or not all(isinstance(p, str) and p for p in history_rewrite):
         raise ConfigError(f"{filename}: ci.history_rewrite must be a list of glob patterns")
+    history_rewrite_notice = user_ci.get("history_rewrite_notice", True)
+    if not isinstance(history_rewrite_notice, bool):
+        raise ConfigError(f"{filename}: ci.history_rewrite_notice must be true or false")
     branch = ci["autoupdate_branch"]
     if branch == UPDATE_BRANCH:
         raise ConfigError(f"{filename}: ci.autoupdate_branch cannot be {UPDATE_BRANCH!r}")
@@ -83,6 +87,7 @@ def parse_text(text: str, filename: str = CONFIG_FILE) -> tuple[CIConfig, dict[s
         skip=tuple(ci["skip"]),
         submodules=ci["submodules"],
         history_rewrite=tuple(history_rewrite),
+        history_rewrite_notice=history_rewrite_notice,
     )
     return config, raw
 

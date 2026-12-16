@@ -43,6 +43,7 @@ ci:
   skip: [tidy]
   submodules: true
   history_rewrite: ['*.ipynb', docs/*.md]
+  history_rewrite_notice: false
 """
     )
     assert ci == config.CIConfig(
@@ -54,6 +55,7 @@ ci:
         skip=("tidy",),
         submodules=True,
         history_rewrite=("*.ipynb", "docs/*.md"),
+        history_rewrite_notice=False,
     )
     assert ci.skip_env == "tidy"
 
@@ -80,6 +82,7 @@ def test_history_rewrite_matching(path, expected):
         ("ci: {autoupdate_schedule: daily}", "autoupdate_schedule"),
         ("ci: {autoupdate_branch: cropshare-update-config}", "cropshare-update-config"),
         ("ci: {history_rewrite: [1]}", "history_rewrite"),
+        ("ci: {history_rewrite_notice: maybe}", "history_rewrite_notice"),
         ("ci: {autofix_commit_msg: ''}", "string cannot be empty"),
     ],
 )

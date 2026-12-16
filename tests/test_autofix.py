@@ -27,6 +27,7 @@ PR = 7
 RUN_ID = 501
 PLAIN_CONFIG = "repos: []\n"
 REWRITE_CONFIG = "ci:\n  history_rewrite: ['*.ipynb']\nrepos: []\n"
+QUIET_REWRITE_CONFIG = "ci:\n  history_rewrite: ['*.ipynb']\n  history_rewrite_notice: false\nrepos: []\n"
 DIRTY_NOTEBOOK = '{"cells": [], "outputs": ["secret"]}\n'
 CLEAN_NOTEBOOK = '{"cells": []}\n'
 RUN_URL = f"https://github.test/{REPO}/actions/runs/{RUN_ID}"
@@ -722,7 +723,11 @@ def audit_commits(bare: Path) -> list[str]:
     return [c for c in commits if git(bare, "log", "-1", "--format=%s", c).startswith("[cropshare] record the autofix")]
 
 
-def test_rewrite_records_the_fix_archive_before_force_pushing(tmp_path: Path) -> None:
+def commit_comments(fake: FakeGitHub) -> list[tuple[str, str]]:
+    return [(c.params["sha"], c.json["body"]) for c in fake.requests("POST", f"repos/{REPO}/commits/{{sha}}/comments")]
+
+
+def test_rewrite_records_the_fix_archive_under_a_hidden_ref(tmp_path: Path) -> None:
     scn = make_scenario(tmp_path, config_text=REWRITE_CONFIG)
     new_head, bundle = build_rewrite(scn)
     scn.publish(rewrite_artifact(scn, new_head, bundle))
@@ -730,13 +735,43 @@ def test_rewrite_records_the_fix_archive_before_force_pushing(tmp_path: Path) ->
     assert result.rewritten
     bare = scn.server.path(REPO)
     [record] = audit_commits(bare)
+    assert git(bare, "rev-parse", f"refs/cropshare/audit/pr-{PR}/{scn.head}") == record
     assert git(bare, "rev-parse", f"{record}^") == scn.head
     path = f".cropshare/autofix-{scn.head[:12]}.zip"
     assert git(bare, "diff-tree", "--no-commit-id", "--name-only", "-r", record) == path
     archive = subprocess.run(("git", "cat-file", "blob", f"{record}:{path}"), cwd=bare, capture_output=True, check=True).stdout
     assert archive == scn.data
     assert git(bare, "log", "-1", "--format=%an", record) == ACTIONS_BOT[0]
-    assert record not in git(bare, "rev-list", "refs/heads/feature").splitlines()
+    assert git(bare, "branch", "--contains", record) == ""
+    [(sha, body)] = commit_comments(scn.fake)
+    assert sha == result.sha
+    assert "rewrote the 3 commit(s) of #7" in body
+    assert f"`{scn.head[:12]}`" in body and f"`{result.sha[:12]}`" in body
+    assert f"/commit/{record})" in body
+    assert f"refs/cropshare/audit/pr-{PR}/{scn.head}" in body
+    assert "does not remove data from GitHub" in body
+
+
+def test_rewrite_notice_can_be_turned_off(tmp_path: Path) -> None:
+    scn = make_scenario(tmp_path, config_text=QUIET_REWRITE_CONFIG)
+    new_head, bundle = build_rewrite(scn)
+    scn.publish(rewrite_artifact(scn, new_head, bundle))
+    result = scn.apply()
+    assert result.rewritten
+    bare = scn.server.path(REPO)
+    assert audit_commits(bare) == []
+    assert git(bare, "for-each-ref", "refs/cropshare") == ""
+    assert commit_comments(scn.fake) == []
+
+
+def test_rewrite_continues_when_the_comment_fails(tmp_path: Path) -> None:
+    scn = make_scenario(tmp_path, config_text=REWRITE_CONFIG)
+    new_head, bundle = build_rewrite(scn)
+    scn.publish(rewrite_artifact(scn, new_head, bundle))
+    scn.fake.route("POST", f"repos/{REPO}/commits/{{sha}}/comments", {"message": "nope"}, status=403)
+    result = scn.apply()
+    assert result.pushed and result.rewritten
+    assert scn.branch_head() == result.sha
 
 
 def test_plain_fix_has_no_audit_commit(tmp_path: Path) -> None:
@@ -744,3 +779,4 @@ def test_plain_fix_has_no_audit_commit(tmp_path: Path) -> None:
     scn.publish(scn.artifact())
     assert scn.apply().pushed
     assert audit_commits(scn.server.path(REPO)) == []
+    assert commit_comments(scn.fake) == []

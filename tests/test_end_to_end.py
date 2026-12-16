@@ -137,6 +137,8 @@ def test_notebook_history_is_rewritten_end_to_end(tmp_path, monkeypatch):
     ]
     assert len(audit) == 1
     assert git(server.path(REPO), "rev-parse", f"{audit[0]}^") == head
+    assert git(server.path(REPO), "rev-parse", f"refs/cropshare/audit/pr-{PR}/{head}") == audit[0]
+    assert git(server.path(REPO), "branch", "--contains", audit[0]) == ""
 
 
 def test_plain_autofix_end_to_end(tmp_path, monkeypatch):
