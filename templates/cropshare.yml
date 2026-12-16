@@ -17,4 +17,4 @@ jobs:
   cropshare:
     uses: cropshareci/hooks/.github/workflows/check.yml@v1
     with:
-      runs-on: ${{ vars.CROPSHARE_RUNS_ON || '"self-hosted"' }}
+      runs-on: ${{ vars.CROPSHARE_RUNS_ON || '"ubuntu-latest"' }}

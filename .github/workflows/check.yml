@@ -10,7 +10,7 @@ on:
       runs-on:
         description: 'Runner selection as JSON: "self-hosted", ["self-hosted","linux"] or {"group":"cropshare","labels":["linux"]}.'
         type: string
-        default: '"self-hosted"'
+        default: '"ubuntu-latest"'
       image:
         description: Container image the job runs in. An empty string runs the job directly on the runner host.
         type: string

@@ -10,7 +10,7 @@ on:
       fix-runs-on:
         description: 'Runner selection for the trusted jobs as JSON: "self-hosted", ["self-hosted","linux"] or {"group":"cropshare-trusted"}.'
         type: string
-        default: '"self-hosted"'
+        default: '"ubuntu-latest"'
       workflow:
         description: File name of the check workflow in the calling repository.
         type: string

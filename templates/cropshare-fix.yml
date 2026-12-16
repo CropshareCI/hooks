@@ -21,7 +21,7 @@ jobs:
   cropshare:
     uses: cropshareci/hooks/.github/workflows/fix.yml@v1
     with:
-      fix-runs-on: ${{ vars.CROPSHARE_FIX_RUNS_ON || vars.CROPSHARE_RUNS_ON || '"self-hosted"' }}
+      fix-runs-on: ${{ vars.CROPSHARE_FIX_RUNS_ON || vars.CROPSHARE_RUNS_ON || '"ubuntu-latest"' }}
     secrets:
       push-token: ${{ secrets.CROPSHARE_PUSH_TOKEN }}
       app-client-id: ${{ secrets.CROPSHARE_APP_CLIENT_ID }}

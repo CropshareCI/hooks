@@ -204,7 +204,9 @@ of `--workflow` for the head sha. Output `command`.
 
 Every reusable workflow takes `runs-on` as JSON: `"self-hosted"`, `["self-hosted","linux"]` or
 `{"group":"cropshare","labels":["linux"]}`, used as `runs-on: ${{ fromJSON(inputs.runs-on) }}`.
-`fix.yml` takes `fix-runs-on` separately. Templates read `vars.CROPSHARE_RUNS_ON` and
+`fix.yml` takes `fix-runs-on` separately. Both default to `"ubuntu-latest"`, so a repository in any
+organisation works without configuration; under Cropshare dci that label also maps onto Cropshare
+runners. Templates read `vars.CROPSHARE_RUNS_ON` and
 `vars.CROPSHARE_FIX_RUNS_ON` so an organisation can point every repository at a runner group with
 one Actions variable.
 

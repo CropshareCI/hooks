@@ -2,8 +2,9 @@
 
 Cropshare hooks runs your [pre-commit](https://pre-commit.com) hooks on every pull request and
 push, pushes the fixes back to the pull request, and keeps hook revisions up to date, the way
-[pre-commit.ci](https://pre-commit.ci) does. It is free, open source (MIT) and self-hosted: everything
-runs as GitHub Actions workflows on **your own runners**, selected by label or runner group.
+[pre-commit.ci](https://pre-commit.ci) does. It is free and open source (MIT): everything
+runs as GitHub Actions workflows, on GitHub-hosted runners by default or on **your own runners**,
+selected by label or runner group.
 
 - Same `.pre-commit-config.yaml`, same `ci:` keys, validated with the same schema as pre-commit.ci.
 - Autofix commits on pull requests, `cropshare autofix` / `cropshare run` comment commands, scheduled
@@ -22,13 +23,13 @@ GitHub is the primary target. Support for the Cropshare dci engine is planned (s
    repository, unchanged. The check workflow must keep `name: cropshare`, because the fix workflow
    listens for it by name. Both files must be on the default branch: GitHub only starts
    `workflow_run`, `issue_comment` and `schedule` workflows from the default branch.
-2. Tell the workflows where to run by setting the Actions variable `CROPSHARE_RUNS_ON` on the
-   repository or organisation (Settings, Secrets and variables, Actions, Variables). The value is
-   JSON, for example `"self-hosted"` (with the quotes) or `{"group":"cropshare"}`. Without it, the
-   workflows ask for any runner labelled `self-hosted`. See [Runner targeting](#runner-targeting).
-3. Make sure the runner can run Linux containers (the check job runs in
-   `ghcr.io/pre-commit-ci/runner-image:latest-full` by default) and has `python3` and `git` on the
-   host (the fix jobs run on the host).
+2. Optional: choose where the workflows run by setting the Actions variable `CROPSHARE_RUNS_ON`
+   on the repository or organisation (Settings, Secrets and variables, Actions, Variables). The
+   value is JSON, for example `["self-hosted","linux"]` or `{"group":"cropshare"}`. Without it, the
+   workflows run on GitHub-hosted `ubuntu-latest`. See [Runner targeting](#runner-targeting).
+3. On your own runners, make sure they can run Linux containers (the check job runs in
+   `ghcr.io/pre-commit-ci/runner-image:latest-full` by default) and have `python3` and `git` on the
+   host (the fix jobs run on the host). GitHub-hosted runners already do.
 4. Optional: add a GitHub App or a personal access token so fixes can be pushed to fork pull
    requests and so pushes start CI again. See [Tokens and retriggering](#tokens-and-retriggering).
 5. In branch protection or a ruleset, require the status **`cropshare/pre-commit`**.
@@ -44,7 +45,7 @@ The reusable workflows take these inputs; add them under `with:` in your copy of
 
 | Input | Default | Meaning |
 | --- | --- | --- |
-| `runs-on` | `'"self-hosted"'` | Runner selection as JSON. |
+| `runs-on` | `'"ubuntu-latest"'` | Runner selection as JSON. |
 | `image` | `ghcr.io/pre-commit-ci/runner-image:latest-full` | Container the job runs in. `''` runs on the runner host. |
 | `sandbox` | `none` | `docker` runs the hooks in a container without network access. |
 | `sandbox-image` | `ghcr.io/pre-commit-ci/runner-image:latest-full` | Image for the Docker sandbox. |
@@ -56,7 +57,7 @@ The reusable workflows take these inputs; add them under `with:` in your copy of
 
 | Input | Default | Meaning |
 | --- | --- | --- |
-| `fix-runs-on` | `'"self-hosted"'` | Runner selection for the trusted jobs, as JSON. |
+| `fix-runs-on` | `'"ubuntu-latest"'` | Runner selection for the trusted jobs, as JSON. |
 | `workflow` | `cropshare.yml` | File name of your check workflow, used by comment commands. |
 | `retrigger` | `never` | `never` or `always`; see [Tokens and retriggering](#tokens-and-retriggering). |
 | `autoupdate-sandbox` | `none` | `docker` runs `pre-commit autoupdate` in a container. |
@@ -193,7 +194,7 @@ Every reusable workflow takes its runner selection as a JSON string and uses it 
 | `["self-hosted","linux","x64"]` | runners with all of these labels |
 | `{"group":"cropshare"}` | any runner in the runner group |
 | `{"group":"cropshare","labels":["linux"]}` | runners in the group with these labels |
-| `"ubuntu-latest"` | a GitHub-hosted runner |
+| `"ubuntu-latest"` | a GitHub-hosted runner (the default) |
 
 The templates read `vars.CROPSHARE_RUNS_ON` for the check job and
 `vars.CROPSHARE_FIX_RUNS_ON`, falling back to `vars.CROPSHARE_RUNS_ON`, for the trusted fix jobs.
@@ -224,7 +225,7 @@ jobs:
   cropshare:
     uses: cropshareci/hooks/.github/workflows/check.yml@v1
     with:
-      runs-on: ${{ vars.CROPSHARE_RUNS_ON || '"self-hosted"' }}
+      runs-on: ${{ vars.CROPSHARE_RUNS_ON || '"ubuntu-latest"' }}
       image: ''
       sandbox: docker
 ```
