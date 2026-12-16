@@ -27,9 +27,20 @@ def git(
         env={**os.environ, "GIT_TERMINAL_PROMPT": "0", **(env or {})},
     )
     if check and proc.returncode != 0:
-        command = " ".join(a for a in args if "extraheader" not in a.lower())
+        command = " ".join(redacted(args))
         raise GitError(f"git {command} failed ({proc.returncode}): {proc.stderr.decode(errors='replace').strip()}")
     return proc
+
+
+def redacted(args: tuple[str, ...]) -> list[str]:
+    shown: list[str] = []
+    for index, arg in enumerate(args):
+        if "extraheader" in arg.lower():
+            continue
+        if arg == "-c" and index + 1 < len(args) and "extraheader" in args[index + 1].lower():
+            continue
+        shown.append(arg)
+    return shown
 
 
 def output(*args: str, cwd: str | Path) -> str:

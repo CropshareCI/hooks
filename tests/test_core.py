@@ -191,3 +191,14 @@ def test_bot_identity():
     gh = GitHub("tok", transport=Recorder([Response(200, {}, b'{"id": 99}')]))
     assert gh.bot_identity("cropshare") == ("cropshare[bot]", "99+cropshare[bot]@users.noreply.github.com")
     assert gh.bot_identity("")[0] == "github-actions[bot]"
+
+
+def test_git_errors_hide_credentials(tmp_path):
+    from cropshare import gitutil
+
+    with pytest.raises(gitutil.GitError) as excinfo:
+        gitutil.git(*gitutil.auth_args("sekrit", "https://github.com"), "fetch", "nowhere", cwd=tmp_path)
+    message = str(excinfo.value)
+    assert "sekrit" not in message
+    assert "extraheader" not in message.lower()
+    assert message.startswith("git fetch nowhere failed")
