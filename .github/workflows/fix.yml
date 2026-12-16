@@ -3,6 +3,10 @@ name: cropshare fix
 on:
   workflow_call:
     inputs:
+      cropshare-version:
+        description: Git ref of cropshareci/hooks whose cropshare package to run. Empty uses the copy that ships with the referenced workflow version.
+        type: string
+        default: ''
       fix-runs-on:
         description: 'Runner selection for the trusted jobs as JSON: "self-hosted", ["self-hosted","linux"] or {"group":"cropshare-trusted"}.'
         type: string
@@ -56,6 +60,8 @@ jobs:
     steps:
       - name: Set up cropshare
         uses: cropshareci/hooks/actions/setup@v1
+        with:
+          version: ${{ inputs.cropshare-version }}
 
       - name: Create GitHub App token
         id: app-token
@@ -104,6 +110,8 @@ jobs:
     steps:
       - name: Set up cropshare
         uses: cropshareci/hooks/actions/setup@v1
+        with:
+          version: ${{ inputs.cropshare-version }}
 
       - name: Create GitHub App token
         id: app-token
@@ -141,6 +149,8 @@ jobs:
     steps:
       - name: Set up cropshare
         uses: cropshareci/hooks/actions/setup@v1
+        with:
+          version: ${{ inputs.cropshare-version }}
 
       - name: Create GitHub App token
         id: app-token

@@ -50,6 +50,7 @@ The reusable workflows take these inputs; add them under `with:` in your copy of
 | `sandbox-image` | `ghcr.io/pre-commit-ci/runner-image:latest-full` | Image for the Docker sandbox. |
 | `install-timeout` | `900` | Seconds allowed for `pre-commit install-hooks`. |
 | `run-timeout` | `900` | Seconds allowed for `pre-commit run`. |
+| `cropshare-version` | `''` | Git ref of `cropshareci/hooks` whose Python package runs. Empty uses the copy shipped with the workflow version you reference. |
 
 `fix.yml` (called from `cropshare-fix.yml`):
 
@@ -60,6 +61,11 @@ The reusable workflows take these inputs; add them under `with:` in your copy of
 | `retrigger` | `never` | `never` or `always`; see [Tokens and retriggering](#tokens-and-retriggering). |
 | `autoupdate-sandbox` | `none` | `docker` runs `pre-commit autoupdate` in a container. |
 | `image` | `ghcr.io/pre-commit-ci/runner-image:latest-full` | Image for the autoupdate sandbox. |
+| `cropshare-version` | `''` | As for `check.yml`. |
+
+To try an unreleased change, reference the workflows at a branch and set `cropshare-version` to the
+same branch, for example `uses: cropshareci/hooks/.github/workflows/check.yml@main` with
+`cropshare-version: main`.
 
 Secrets of `fix.yml`, all optional: `push-token`, `app-client-id`, `app-private-key`. The template maps
 them from the repository or organisation secrets `CROPSHARE_PUSH_TOKEN`, `CROPSHARE_APP_CLIENT_ID` and

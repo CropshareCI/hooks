@@ -1,11 +1,18 @@
 name: Cropshare hooks setup
 description: Install the cropshare command line tool into a virtual environment and put it on PATH.
 author: cropshareci
+inputs:
+  version:
+    description: Git ref of the cropshare package to install. Empty installs the copy that ships with this action.
+    required: false
+    default: ''
 runs:
   using: composite
   steps:
     - name: Install cropshare
       shell: bash
+      env:
+        CROPSHARE_VERSION: ${{ inputs.version }}
       run: |
         set -euo pipefail
         venv="$RUNNER_TEMP/cropshare-venv"
@@ -20,6 +27,12 @@ runs:
           echo "using the pre-commit already on PATH: $(command -v pre-commit)"
           extras=""
         fi
-        "$venv/bin/python" -m pip install --quiet --disable-pip-version-check "${source_dir}${extras}"
+        package="${source_dir}${extras}"
+        if [ -n "$CROPSHARE_VERSION" ]; then
+          repository="${GITHUB_ACTION_REPOSITORY:-cropshareci/hooks}"
+          package="cropshare${extras} @ git+${GITHUB_SERVER_URL:-https://github.com}/${repository}@${CROPSHARE_VERSION}"
+          echo "installing cropshare from ${repository}@${CROPSHARE_VERSION}"
+        fi
+        "$venv/bin/python" -m pip install --quiet --disable-pip-version-check "$package"
         echo "$venv/bin" >> "$GITHUB_PATH"
         "$venv/bin/cropshare" --help > /dev/null
