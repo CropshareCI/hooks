@@ -11,6 +11,14 @@ on:
         description: 'Runner selection as JSON: "self-hosted", ["self-hosted","linux"] or {"group":"cropshare","labels":["linux"]}.'
         type: string
         default: '"ubuntu-latest"'
+      runner-group:
+        description: Runner group for the check job. When set it takes precedence over the JSON runner selection.
+        type: string
+        default: ''
+      runner-labels:
+        description: 'Labels required within the runner group: one label such as linux, or a JSON list such as ["linux","x64"].'
+        type: string
+        default: ''
       image:
         description: Container image the job runs in. An empty string runs the job directly on the runner host.
         type: string
@@ -38,7 +46,7 @@ permissions:
 jobs:
   hooks:
     name: pre-commit
-    runs-on: ${{ fromJSON(inputs.runs-on) }}
+    runs-on: ${{ inputs.runner-group != '' && fromJSON(inputs.runner-labels != '' && format('{{"group":{0},"labels":{1}}}', toJSON(inputs.runner-group), startsWith(inputs.runner-labels, '[') && inputs.runner-labels || toJSON(inputs.runner-labels)) || format('{{"group":{0}}}', toJSON(inputs.runner-group))) || fromJSON(inputs.runs-on) }}
     container: ${{ inputs.image }}
     permissions:
       contents: read

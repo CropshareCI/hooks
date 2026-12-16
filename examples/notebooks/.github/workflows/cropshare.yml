@@ -18,3 +18,5 @@ jobs:
     uses: cropshareci/hooks/.github/workflows/check.yml@v1
     with:
       runs-on: ${{ vars.CROPSHARE_RUNS_ON || '"ubuntu-latest"' }}
+      runner-group: ${{ vars.CROPSHARE_RUNNER_GROUP }}
+      runner-labels: ${{ vars.CROPSHARE_RUNNER_LABELS }}

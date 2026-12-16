@@ -11,6 +11,14 @@ on:
         description: 'Runner selection for the trusted jobs as JSON: "self-hosted", ["self-hosted","linux"] or {"group":"cropshare-trusted"}.'
         type: string
         default: '"ubuntu-latest"'
+      fix-runner-group:
+        description: Runner group for the trusted fix jobs. When set it takes precedence over the JSON runner selection.
+        type: string
+        default: ''
+      fix-runner-labels:
+        description: 'Labels required within the runner group: one label such as linux, or a JSON list such as ["linux","x64"].'
+        type: string
+        default: ''
       workflow:
         description: File name of the check workflow in the calling repository.
         type: string
@@ -46,7 +54,7 @@ jobs:
     if: >-
       github.event_name == 'workflow_run' &&
       (github.event.workflow_run.conclusion == 'success' || github.event.workflow_run.conclusion == 'failure')
-    runs-on: ${{ fromJSON(inputs.fix-runs-on) }}
+    runs-on: ${{ inputs.fix-runner-group != '' && fromJSON(inputs.fix-runner-labels != '' && format('{{"group":{0},"labels":{1}}}', toJSON(inputs.fix-runner-group), startsWith(inputs.fix-runner-labels, '[') && inputs.fix-runner-labels || toJSON(inputs.fix-runner-labels)) || format('{{"group":{0}}}', toJSON(inputs.fix-runner-group))) || fromJSON(inputs.fix-runs-on) }}
     permissions:
       contents: write
       statuses: write
@@ -95,7 +103,7 @@ jobs:
       github.event.action == 'created' &&
       github.event.issue.pull_request &&
       startsWith(github.event.comment.body, 'cropshare ')
-    runs-on: ${{ fromJSON(inputs.fix-runs-on) }}
+    runs-on: ${{ inputs.fix-runner-group != '' && fromJSON(inputs.fix-runner-labels != '' && format('{{"group":{0},"labels":{1}}}', toJSON(inputs.fix-runner-group), startsWith(inputs.fix-runner-labels, '[') && inputs.fix-runner-labels || toJSON(inputs.fix-runner-labels)) || format('{{"group":{0}}}', toJSON(inputs.fix-runner-group))) || fromJSON(inputs.fix-runs-on) }}
     permissions:
       contents: write
       statuses: write
@@ -137,7 +145,7 @@ jobs:
   autoupdate:
     name: autoupdate
     if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
-    runs-on: ${{ fromJSON(inputs.fix-runs-on) }}
+    runs-on: ${{ inputs.fix-runner-group != '' && fromJSON(inputs.fix-runner-labels != '' && format('{{"group":{0},"labels":{1}}}', toJSON(inputs.fix-runner-group), startsWith(inputs.fix-runner-labels, '[') && inputs.fix-runner-labels || toJSON(inputs.fix-runner-labels)) || format('{{"group":{0}}}', toJSON(inputs.fix-runner-group))) || fromJSON(inputs.fix-runs-on) }}
     permissions:
       contents: write
       pull-requests: write
