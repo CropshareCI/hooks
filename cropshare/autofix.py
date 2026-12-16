@@ -485,20 +485,28 @@ def _push(gh: GitHub, work: Path, target: PushTarget, lease: str = "", source: s
     )
 
 
-def audit_path(parent: str) -> str:
-    return f"{AUDIT_DIRECTORY}/autofix-{parent[:12]}.zip"
+def audit_path(old_head: str) -> str:
+    return f"{AUDIT_DIRECTORY}/autofix-{old_head[:12]}.zip"
 
 
-def audit_ref(number: int, parent: str) -> str:
-    return f"{AUDIT_REF_PREFIX}/pr-{number}/{parent}"
+def audit_ref(number: int, old_head: str) -> str:
+    return f"{AUDIT_REF_PREFIX}/pr-{number}/{old_head}"
 
 
-def audit_commit(work: Path, parent: str, archive: bytes, bot: tuple[str, str]) -> str:
-    path = audit_path(parent)
+def audit_commit(
+    work: Path,
+    *,
+    number: int,
+    old_head: str,
+    new_head: str,
+    commits: int,
+    archive: bytes,
+    bot: tuple[str, str],
+) -> str:
+    path = audit_path(old_head)
     blob = gitutil.git("hash-object", "-w", "--stdin", cwd=work, input_bytes=archive).stdout.decode().strip()
     with tempfile.TemporaryDirectory(prefix="cropshare-audit-") as tmp:
         index = {"GIT_INDEX_FILE": str(Path(tmp) / "index")}
-        gitutil.git("read-tree", parent, cwd=work, env=index)
         gitutil.git("update-index", "--add", "--cacheinfo", f"100644,{blob},{path}", cwd=work, env=index)
         tree = gitutil.git("write-tree", cwd=work, env=index).stdout.decode().strip()
     name, email = bot
@@ -509,72 +517,47 @@ def audit_commit(work: Path, parent: str, archive: bytes, bot: tuple[str, str]) 
         "GIT_COMMITTER_EMAIL": email,
     }
     message = (
-        f"[cropshare] record the autofix for {parent[:12]}\n\n"
-        f"Adds {path}, the fix archive Cropshare applied when it rewrote the pull request\n"
-        f"history that ended at {parent}. Kept under {AUDIT_REF_PREFIX}, not on any branch.\n"
+        f"[cropshare] record the history rewrite of #{number}\n\n"
+        f"Keeps {path}, the fix archive Cropshare applied when it rewrote pull request #{number}.\n"
+        f"This commit has no parent and is not on any branch; it lives under {AUDIT_REF_PREFIX}\n"
+        "until the pull request has been closed for history_rewrite_record_days.\n\n"
+        f"Cropshare-Pull-Request: {number}\n"
+        f"Cropshare-Old-Head: {old_head}\n"
+        f"Cropshare-New-Head: {new_head}\n"
+        f"Cropshare-Commits: {commits}\n"
     )
-    return gitutil.git(
-        "commit-tree", tree, "-p", parent, cwd=work, env=identity, input_bytes=message.encode()
-    ).stdout.decode().strip()
+    return gitutil.git("commit-tree", tree, cwd=work, env=identity, input_bytes=message.encode()).stdout.decode().strip()
 
 
 def record_audit(
-    gh: GitHub, work: Path, repo: str, number: int, parent: str, archive: bytes, bot: tuple[str, str]
+    gh: GitHub,
+    work: Path,
+    repo: str,
+    *,
+    number: int,
+    old_head: str,
+    new_head: str,
+    commits: int,
+    archive: bytes,
+    bot: tuple[str, str],
 ) -> str:
     try:
-        record = audit_commit(work, parent, archive, bot)
+        record = audit_commit(
+            work, number=number, old_head=old_head, new_head=new_head, commits=commits, archive=archive, bot=bot
+        )
         gitutil.git(
             *gitutil.auth_args(gh.token, gh.server_url),
             "push",
             "--quiet",
             "--force",
             gh.clone_url(repo),
-            f"{record}:{audit_ref(number, parent)}",
+            f"{record}:{audit_ref(number, old_head)}",
             cwd=work,
         )
     except gitutil.GitError as e:
         ghactions.warning(f"could not record the fix archive under {AUDIT_REF_PREFIX}: {e}")
         return ""
     return record
-
-
-def notice_body(
-    gh: GitHub, repo: str, *, number: int, commits: int, old_head: str, new_head: str, ref: str, record: str
-) -> str:
-    lines = [
-        f"Cropshare rewrote the {commits} commit(s) of #{number} so files matching `history_rewrite` "
-        "are clean in every commit.",
-        "",
-        "| | Head |",
-        "| --- | --- |",
-        f"| Before | `{old_head[:12]}` |",
-        f"| After | `{new_head[:12]}` |",
-        "",
-    ]
-    if record:
-        archive = f"{gh.server_url}/{repo}/blob/{record}/{audit_path(old_head)}"
-        lines += [
-            f"The fix that was applied is recorded in [`{record[:12]}`]({gh.server_url}/{repo}/commit/{record}) "
-            f"([archive]({archive}), ref `{audit_ref(number, old_head)}`), outside every branch.",
-            "",
-        ]
-    lines += [
-        f"If you have this branch checked out, reset it to the rewritten one: "
-        f"`git fetch && git reset --hard @{{u}}` (this drops local commits you have not pushed).",
-        "",
-        "The original commits still exist on GitHub; the rewrite cleans the branch history, it does not "
-        "remove data from GitHub.",
-    ]
-    return "\n".join(lines)
-
-
-def post_notice(gh: GitHub, repo: str, sha: str, body: str) -> bool:
-    try:
-        gh.post(f"repos/{repo}/commits/{sha}/comments", {"body": body})
-    except GitHubError as e:
-        ghactions.warning(f"could not comment on {sha}: {e}")
-        return False
-    return True
 
 
 def _valid_branch(work: Path, ref: str) -> bool:
@@ -661,10 +644,19 @@ def apply(
             except RewriteRejected as e:
                 ghactions.warning(f"history rewrite rejected, adding a fix commit instead: {e}")
                 _reset(work, expected_sha)
-        record = ""
         if rewritten:
             if ci.history_rewrite_notice:
-                record = record_audit(gh, work, repo, number, expected_sha, data, bot)
+                record_audit(
+                    gh,
+                    work,
+                    repo,
+                    number=number,
+                    old_head=expected_sha,
+                    new_head=new_sha,
+                    commits=artifact.meta.rewrite.commits if artifact.meta.rewrite else 0,
+                    archive=data,
+                    bot=bot,
+                )
             _push(gh, work, target, lease=expected_sha)
         else:
             committed = commit_patch(work, artifact.patch, ci.autofix_commit_msg, bot)
@@ -672,18 +664,6 @@ def apply(
                 return _stopped(f"{config.PATCH_FILE} changes nothing")
             new_sha = committed
             _push(gh, work, target)
-    if rewritten and ci.history_rewrite_notice:
-        body = notice_body(
-            gh,
-            repo,
-            number=number,
-            commits=artifact.meta.rewrite.commits if artifact.meta.rewrite else 0,
-            old_head=expected_sha,
-            new_head=new_sha,
-            ref=target.ref,
-            record=record,
-        )
-        post_notice(gh, repo, new_sha, body)
     how = "rewrote the pull request history" if rewritten else "pushed a fix commit"
     message = f"{how} to {target.repo}:{target.ref} ({new_sha})"
     if not target.retriggers:

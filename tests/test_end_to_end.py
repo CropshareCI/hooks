@@ -133,10 +133,10 @@ def test_notebook_history_is_rewritten_end_to_end(tmp_path, monkeypatch):
     objects = git(server.path(REPO), "cat-file", "--batch-all-objects", "--batch-check=%(objectname) %(objecttype)")
     audit = [
         sha for sha, kind in (line.split() for line in objects.splitlines())
-        if kind == "commit" and git(server.path(REPO), "log", "-1", "--format=%s", sha).startswith("[cropshare] record the autofix")
+        if kind == "commit" and git(server.path(REPO), "log", "-1", "--format=%s", sha).startswith("[cropshare] record the history rewrite")
     ]
     assert len(audit) == 1
-    assert git(server.path(REPO), "rev-parse", f"{audit[0]}^") == head
+    assert git(server.path(REPO), "rev-list", "--parents", "-n", "1", audit[0]) == audit[0]
     assert git(server.path(REPO), "rev-parse", f"refs/cropshare/audit/pr-{PR}/{head}") == audit[0]
     assert git(server.path(REPO), "branch", "--contains", audit[0]) == ""
 

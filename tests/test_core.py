@@ -45,6 +45,7 @@ ci:
   history_rewrite: ['*.ipynb', docs/*.md]
   history_rewrite_notice: false
   changed_files_only: true
+  history_rewrite_record_days: 7
 """
     )
     assert ci == config.CIConfig(
@@ -58,6 +59,7 @@ ci:
         history_rewrite=("*.ipynb", "docs/*.md"),
         history_rewrite_notice=False,
         changed_files_only=True,
+        history_rewrite_record_days=7,
     )
     assert ci.skip_env == "tidy"
 
@@ -86,6 +88,8 @@ def test_history_rewrite_matching(path, expected):
         ("ci: {history_rewrite: [1]}", "history_rewrite"),
         ("ci: {history_rewrite_notice: maybe}", "history_rewrite_notice"),
         ("ci: {changed_files_only: 1}", "changed_files_only"),
+        ("ci: {history_rewrite_record_days: -1}", "history_rewrite_record_days"),
+        ("ci: {history_rewrite_record_days: true}", "history_rewrite_record_days"),
         ("ci: {autofix_commit_msg: ''}", "string cannot be empty"),
     ],
 )

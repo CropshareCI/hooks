@@ -207,6 +207,49 @@ jobs:
       app-client-id: ${{ secrets.app-client-id }}
       app-private-key: ${{ secrets.app-private-key }}
 
+  notice:
+    name: notice
+    needs: [fork, fork-fix, command, comment-autofix]
+    if: >-
+      always() &&
+      ((github.event_name == 'workflow_run' &&
+        github.event.workflow_run.event == 'pull_request' &&
+        github.event.workflow_run.conclusion == 'failure') ||
+       needs.command.outputs.command == 'autofix')
+    runs-on: ${{ inputs.fix-runner-group != '' && fromJSON(inputs.fix-runner-labels != '' && format('{{"group":{0},"labels":{1}}}', toJSON(inputs.fix-runner-group), startsWith(inputs.fix-runner-labels, '[') && inputs.fix-runner-labels || toJSON(inputs.fix-runner-labels)) || format('{{"group":{0}}}', toJSON(inputs.fix-runner-group))) || fromJSON(inputs.fix-runs-on) }}
+    permissions:
+      contents: read
+      pull-requests: write
+    steps:
+      - name: Set up cropshare
+        uses: cropshareci/hooks/actions/setup@main
+        with:
+          version: ${{ inputs.cropshare-version }}
+
+      - name: Explain history rewrites
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          CROPSHARE_PR: ${{ needs.fork.outputs.pr || needs.command.outputs.pr || github.event.workflow_run.pull_requests[0].number || 0 }}
+        run: cropshare notice --pr "$CROPSHARE_PR"
+
+  prune:
+    name: prune records
+    if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
+    runs-on: ${{ inputs.fix-runner-group != '' && fromJSON(inputs.fix-runner-labels != '' && format('{{"group":{0},"labels":{1}}}', toJSON(inputs.fix-runner-group), startsWith(inputs.fix-runner-labels, '[') && inputs.fix-runner-labels || toJSON(inputs.fix-runner-labels)) || format('{{"group":{0}}}', toJSON(inputs.fix-runner-group))) || fromJSON(inputs.fix-runs-on) }}
+    permissions:
+      contents: write
+      pull-requests: read
+    steps:
+      - name: Set up cropshare
+        uses: cropshareci/hooks/actions/setup@main
+        with:
+          version: ${{ inputs.cropshare-version }}
+
+      - name: Delete expired history rewrite records
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: cropshare prune
+
   autoupdate:
     name: autoupdate
     if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'

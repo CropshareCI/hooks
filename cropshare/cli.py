@@ -84,6 +84,13 @@ def build_parser() -> argparse.ArgumentParser:
     p = sub.add_parser("fork", help="trusted: find the open fork pull request whose check failed, for a re-run with write access")
     p.set_defaults(func=_lazy_function("commands", "fork_main"))
 
+    p = sub.add_parser("notice", help="trusted: comment on a pull request about its recorded history rewrites")
+    p.add_argument("--pr", type=int, default=0)
+    p.set_defaults(func=_lazy_function("records", "notice_main"))
+
+    p = sub.add_parser("prune", help="trusted: delete history rewrite records of pull requests closed long enough ago")
+    p.set_defaults(func=_lazy_function("records", "prune_main"))
+
     p = sub.add_parser("command", help="trusted: handle a `cropshare autofix` or `cropshare run` pull request comment")
     p.add_argument("--workflow", default="")
     p.set_defaults(func=_lazy("commands"))
