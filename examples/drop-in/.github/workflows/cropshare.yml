@@ -120,7 +120,6 @@ jobs:
       install-timeout: *install-timeout
       run-timeout: *run-timeout
       retrigger: *retrigger
-      autoupdate: true
       autoupdate-sandbox: none
       image: *image
     secrets: *secrets
