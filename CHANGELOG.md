@@ -3,7 +3,7 @@
 Releases are published as immutable GitHub releases: a `vX.Y.Z` tag never moves. The major tag
 `vX` follows the latest `vX.Y.Z`.
 
-## 2.1.0 (2026-12-16)
+## 2.1.0 (2026-12-17)
 
 - History rewrites no longer push anything but the rewritten commits to the pull request branch. The
   fix archive is recorded in a parentless commit under the hidden ref
