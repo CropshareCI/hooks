@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import json
 import re
+import subprocess
 from pathlib import Path
 
 import pytest
@@ -15,6 +16,21 @@ REFERENCE = re.compile(r"cropshareci/hooks/[^\s@]+@(\S+)")
 
 def unpinned(text: str) -> str:
     return PINNED.sub(lambda m: f"{m.group(1)}@v2", text)
+
+
+def git(*args: str) -> subprocess.CompletedProcess[str]:
+    return subprocess.run(["git", "-C", str(ROOT), *args], capture_output=True, text=True)
+
+
+def pinned_commit(path: Path) -> str:
+    return REFERENCE.findall(path.read_text())[0]
+
+
+def template_at(commit: str, name: str) -> str:
+    shown = git("show", f"{commit}:templates/{name}")
+    if shown.returncode != 0:
+        pytest.skip(f"commit {commit[:12]} is not in this clone; fetch the full history to compare")
+    return shown.stdout
 EXAMPLES = sorted(p.parent for p in (ROOT / "examples").glob("*/.pre-commit-config.yaml"))
 
 
@@ -32,7 +48,7 @@ def test_notebook_example_rewrites_notebooks():
 @pytest.mark.parametrize("name", ["cropshare.yml", "cropshare-fix.yml"])
 def test_notebook_example_workflows_match_templates(name):
     example = ROOT / "examples" / "notebooks" / ".github" / "workflows" / name
-    assert unpinned(example.read_text()) == (ROOT / "templates" / name).read_text()
+    assert unpinned(example.read_text()) == template_at(pinned_commit(example), name)
 
 
 def test_notebook_example_is_stored_without_outputs():
@@ -44,7 +60,7 @@ def test_notebook_example_is_stored_without_outputs():
 
 def test_single_file_example_matches_the_template():
     example = ROOT / "examples" / "notebooks-single-file" / ".github" / "workflows" / "cropshare.yml"
-    assert unpinned(example.read_text()) == (ROOT / "templates" / "cropshare-single.yml").read_text()
+    assert unpinned(example.read_text()) == template_at(pinned_commit(example), "cropshare-single.yml")
 
 
 def test_single_file_example_shares_the_notebook_setup():
@@ -70,8 +86,9 @@ def test_drop_in_example_needs_no_variables():
 def test_drop_in_example_has_the_same_jobs_as_the_single_file_template():
     import yaml
 
-    drop_in = yaml.safe_load((ROOT / "examples" / "drop-in" / ".github" / "workflows" / "cropshare.yml").read_text())
-    single = yaml.safe_load((ROOT / "templates" / "cropshare-single.yml").read_text())
+    path = ROOT / "examples" / "drop-in" / ".github" / "workflows" / "cropshare.yml"
+    drop_in = yaml.safe_load(path.read_text())
+    single = yaml.safe_load(template_at(pinned_commit(path), "cropshare-single.yml"))
     assert drop_in[True] == single[True]
     assert drop_in["permissions"] == single["permissions"]
     for name, job in single["jobs"].items():
@@ -115,3 +132,12 @@ def test_private_variant_drops_only_pull_request_target(private, public):
     assert "pull_request_target" not in private.read_text()
     for name in ("check", "fix"):
         assert private_workflow["jobs"][name]["with"] == public_workflow["jobs"][name]["with"]
+
+
+@pytest.mark.parametrize("workflow", sorted((ROOT / "examples").glob("*/.github/workflows/*.yml")), ids=lambda p: f"{p.parts[-4]}/{p.name}")
+def test_example_workflows_are_pinned_to_a_release(workflow):
+    commit = pinned_commit(workflow)
+    tags = git("tag", "--points-at", commit)
+    if tags.returncode != 0 or not git("cat-file", "-e", f"{commit}^{{commit}}").returncode == 0:
+        pytest.skip(f"commit {commit[:12]} is not in this clone")
+    assert any(re.fullmatch(r"v\d+\.\d+\.\d+", tag) for tag in tags.stdout.split())

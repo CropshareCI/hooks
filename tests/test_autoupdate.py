@@ -400,14 +400,24 @@ def test_main_reports_missing_config(site):
     assert "not found on branch 'main'" in site.summary.read_text()
 
 
-@pytest.mark.parametrize("extra", [[], ["--force"]])
-def test_main_does_nothing_when_turned_off(site, hook_repo, capsys, extra):
+def test_main_skips_scheduled_runs_when_turned_off(site, hook_repo, capsys):
     site.publish_config(consumer_config(hook_repo, "v1", "ci:\n  autoupdate: false\n"))
-    site.open_update_pr()
 
-    assert site.run(*extra) == 0
+    assert site.run() == 0
 
-    assert "::notice::autoupdate is turned off" in capsys.readouterr().out
+    assert "::notice::scheduled autoupdate is turned off" in capsys.readouterr().out
     assert {c.method for c in site.fake.calls} == {"GET"}
-    assert not site.branch_exists(config.UPDATE_BRANCH) or site.fake.pulls[0]["state"] == "open"
+    assert not site.branch_exists(config.UPDATE_BRANCH)
     assert site.read_outputs() == {"updated": "false", "pr": ""}
+
+
+@pytest.mark.parametrize("trigger", ["flag", "workflow_dispatch"])
+def test_manual_runs_still_update_when_turned_off(site, hook_repo, monkeypatch, trigger):
+    site.publish_config(consumer_config(hook_repo, "v1", "ci:\n  autoupdate: false\n"))
+    if trigger == "workflow_dispatch":
+        monkeypatch.setenv("GITHUB_EVENT_NAME", "workflow_dispatch")
+
+    assert site.run(*(["--force"] if trigger == "flag" else [])) == 0
+
+    assert site.branch_exists(config.UPDATE_BRANCH)
+    assert site.read_outputs()["updated"] == "true"

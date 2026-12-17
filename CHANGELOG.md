@@ -5,9 +5,16 @@ Releases are published as immutable GitHub releases: a `vX.Y.Z` tag never moves.
 
 ## Unreleased
 
-- Autoupdate can be turned off: `ci.autoupdate: false` in `.pre-commit-config.yaml` (it then never
-  runs, not even from a manual dispatch), or the `fix.yml` input `autoupdate: false` to skip the job
-  entirely. Useful when Renovate or Dependabot updates hook revisions. Record clean-up keeps running.
+- Scheduled autoupdate can be turned off: `ci.autoupdate: false` in `.pre-commit-config.yaml`, or the
+  `fix.yml` input `autoupdate: false`. Manual runs (`workflow_dispatch`, or `task: autoupdate` with the
+  single file) still update the hooks on demand. Useful when Renovate or Dependabot updates hook
+  revisions. Record clean-up keeps running.
+- Manual autofix for a pull request: start the fix workflow by hand with a `pull-request` number (two
+  files), or choose task `autofix` with a `pull-request` number (single file). It runs the check on that
+  pull request with autofix forced, including history rewrites and the notice, like a
+  `cropshare autofix` comment. New `fix.yml` input `dispatch-pr` and `cropshare pull-request` command.
+- The example tests compare each example with the templates at the release commit it is pinned to, and
+  require that commit to be a release tag.
 - [`templates/cropshare-single-private.yml`](templates/cropshare-single-private.yml) and
   [`examples/drop-in-private/`](examples/drop-in-private/README.md): the single file without
   `pull_request_target`, for private and internal repositories. One run per pull request event.

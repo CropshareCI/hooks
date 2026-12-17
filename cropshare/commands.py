@@ -178,3 +178,27 @@ def fork_main(args: argparse.Namespace) -> int:
         f"## Cropshare fork autofix\n\nRe-running the check for #{pull.get('number')} from {head_repo} with write access."
     )
     return 0
+
+
+def pull_request_main(args: argparse.Namespace) -> int:
+    for name in ("pr", "head_sha", "base_sha"):
+        ghactions.set_output(name, "")
+    if args.pr <= 0:
+        ghactions.error("--pr must be a pull request number")
+        return 1
+    gh = GitHub.from_env()
+    repo = ghactions.repository()
+    try:
+        pull = gh.get(f"repos/{repo}/pulls/{args.pr}")
+    except GitHubError as e:
+        ghactions.error(f"pull request #{args.pr}: {e}")
+        return 1
+    if pull.get("state") != "open":
+        ghactions.error(f"pull request #{args.pr} is not open")
+        return 1
+    autofix_outputs({"number": args.pr, **pull})
+    ghactions.add_summary(
+        f"## Cropshare manual autofix\n\nRunning the check for #{args.pr} at "
+        f"`{(pull.get('head') or {}).get('sha', '')[:12]}` with autofix forced."
+    )
+    return 0

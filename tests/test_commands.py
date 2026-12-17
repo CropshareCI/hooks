@@ -296,3 +296,29 @@ def test_passing_fork_check_gets_a_status(tmp_path: Path, monkeypatch: pytest.Mo
     assert values == {"pr": "", "head_sha": "", "base_sha": ""}
     posted = [(c.params["sha"], c.json["state"]) for c in fake.requests("POST", f"repos/{REPO}/statuses/{{sha}}")]
     assert posted == [(HEAD, "success")]
+
+
+def run_pull_request(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, fake: FakeGitHub, number: int) -> tuple[int, dict[str, str]]:
+    outputs = configure(tmp_path, monkeypatch, fake, {})
+    monkeypatch.setenv("GITHUB_EVENT_NAME", "workflow_dispatch")
+    code = commands.pull_request_main(argparse.Namespace(pr=number))
+    return code, read_outputs(outputs)
+
+
+def test_manual_autofix_resolves_an_open_pull_request(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    code, values = run_pull_request(tmp_path, monkeypatch, pull_fake(), PR)
+    assert code == 0
+    assert values == {"pr": str(PR), "head_sha": HEAD, "base_sha": BASE}
+
+
+@pytest.mark.parametrize("number", [0, PR])
+def test_manual_autofix_rejects_missing_or_closed_pull_requests(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, number: int) -> None:
+    code, values = run_pull_request(tmp_path, monkeypatch, pull_fake(state="closed"), number)
+    assert code == 1
+    assert values == {"pr": "", "head_sha": "", "base_sha": ""}
+
+
+def test_manual_autofix_reports_unknown_pull_requests(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    code, values = run_pull_request(tmp_path, monkeypatch, pull_fake(), PR + 1)
+    assert code == 1
+    assert values["pr"] == ""

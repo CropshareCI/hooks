@@ -13,8 +13,12 @@ on:
       task:
         description: What to run
         type: choice
-        options: [check, autoupdate]
+        options: [check, autofix, autoupdate]
         default: check
+      pull-request:
+        description: Pull request number for task autofix (checks and fixes it now, with history rewrite)
+        type: number
+        default: 0
 
 permissions:
   contents: write
@@ -66,7 +70,7 @@ jobs:
     if: >-
       github.event_name == 'issue_comment' ||
       github.event_name == 'schedule' ||
-      (github.event_name == 'workflow_dispatch' && inputs.task == 'autoupdate')
+      (github.event_name == 'workflow_dispatch' && (inputs.task == 'autoupdate' || inputs.task == 'autofix'))
     uses: cropshareci/hooks/.github/workflows/fix.yml@v2
     with:
       runs-on: ${{ vars.CROPSHARE_RUNS_ON || '"ubuntu-latest"' }}
@@ -75,6 +79,7 @@ jobs:
       fix-runs-on: ${{ vars.CROPSHARE_FIX_RUNS_ON || vars.CROPSHARE_RUNS_ON || '"ubuntu-latest"' }}
       fix-runner-group: ${{ vars.CROPSHARE_FIX_RUNNER_GROUP || (vars.CROPSHARE_FIX_RUNS_ON == '' && vars.CROPSHARE_RUNNER_GROUP || '') }}
       fix-runner-labels: ${{ vars.CROPSHARE_FIX_RUNNER_LABELS || (vars.CROPSHARE_FIX_RUNS_ON == '' && vars.CROPSHARE_RUNNER_LABELS || '') }}
+      dispatch-pr: ${{ inputs.task == 'autofix' && (inputs.pull-request || -1) || 0 }}
     secrets:
       push-token: ${{ secrets.CROPSHARE_PUSH_TOKEN }}
       app-client-id: ${{ secrets.CROPSHARE_APP_CLIENT_ID }}

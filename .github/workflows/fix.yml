@@ -55,6 +55,10 @@ on:
         description: Seconds allowed for running the hooks in that hooks job.
         type: number
         default: 900
+      dispatch-pr:
+        description: Pull request to check and fix now with autofix forced, when this workflow is started by hand. 0 runs autoupdate instead.
+        type: number
+        default: 0
       notice-pr:
         description: Pull request to post history rewrite notices for, when a single-file workflow calls this after its check. 0 leaves the notice to the workflow_run and comment paths.
         type: number
@@ -68,7 +72,7 @@ on:
         type: string
         default: never
       autoupdate:
-        description: Run the scheduled and manual autoupdate. false skips the job entirely, for repositories whose hook revisions are updated by Renovate or Dependabot; ci.autoupdate false in .pre-commit-config.yaml does the same per repository.
+        description: Run autoupdate on the schedule. false skips the scheduled runs (for repositories whose hook revisions are updated by Renovate or Dependabot) while manual workflow_dispatch runs still update the hooks; ci.autoupdate false in .pre-commit-config.yaml does the same per repository.
         type: boolean
         default: true
       autoupdate-sandbox:
@@ -215,16 +219,72 @@ jobs:
       app-client-id: ${{ secrets.app-client-id }}
       app-private-key: ${{ secrets.app-private-key }}
 
+  dispatch:
+    name: manual pull request
+    if: github.event_name == 'workflow_dispatch' && inputs.dispatch-pr > 0
+    runs-on: ${{ inputs.fix-runner-group != '' && fromJSON(inputs.fix-runner-labels != '' && format('{{"group":{0},"labels":{1}}}', toJSON(inputs.fix-runner-group), startsWith(inputs.fix-runner-labels, '[') && inputs.fix-runner-labels || toJSON(inputs.fix-runner-labels)) || format('{{"group":{0}}}', toJSON(inputs.fix-runner-group))) || fromJSON(inputs.fix-runs-on) }}
+    permissions:
+      pull-requests: read
+    outputs:
+      pr: ${{ steps.resolve.outputs.pr }}
+      head-sha: ${{ steps.resolve.outputs.head_sha }}
+      base-sha: ${{ steps.resolve.outputs.base_sha }}
+    steps:
+      - name: Set up cropshare
+        uses: cropshareci/hooks/actions/setup@main
+        with:
+          version: ${{ inputs.cropshare-version }}
+
+      - name: Find the pull request
+        id: resolve
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          CROPSHARE_PR: ${{ inputs.dispatch-pr }}
+        run: cropshare pull-request --pr "$CROPSHARE_PR"
+
+  dispatch-autofix:
+    name: manual autofix
+    needs: dispatch
+    if: needs.dispatch.outputs.pr != ''
+    permissions:
+      contents: write
+      statuses: write
+      pull-requests: read
+    uses: cropshareci/hooks/.github/workflows/check.yml@main
+    with:
+      cropshare-version: ${{ inputs.cropshare-version }}
+      runs-on: ${{ inputs.runs-on }}
+      runner-group: ${{ inputs.runner-group }}
+      runner-labels: ${{ inputs.runner-labels }}
+      fix-runs-on: ${{ inputs.fix-runs-on }}
+      fix-runner-group: ${{ inputs.fix-runner-group }}
+      fix-runner-labels: ${{ inputs.fix-runner-labels }}
+      image: ${{ inputs.check-image }}
+      sandbox: ${{ inputs.sandbox }}
+      sandbox-image: ${{ inputs.sandbox-image }}
+      install-timeout: ${{ inputs.install-timeout }}
+      run-timeout: ${{ inputs.run-timeout }}
+      retrigger: ${{ inputs.retrigger }}
+      pr: ${{ fromJSON(needs.dispatch.outputs.pr) }}
+      head-sha: ${{ needs.dispatch.outputs.head-sha }}
+      base-sha: ${{ needs.dispatch.outputs.base-sha }}
+      force-autofix: true
+    secrets:
+      push-token: ${{ secrets.push-token }}
+      app-client-id: ${{ secrets.app-client-id }}
+      app-private-key: ${{ secrets.app-private-key }}
+
   notice:
     name: notice
-    needs: [fork, fork-fix, command, comment-autofix]
+    needs: [fork, fork-fix, command, comment-autofix, dispatch, dispatch-autofix]
     if: >-
       always() &&
       (inputs.notice-pr > 0 ||
        (github.event_name == 'workflow_run' &&
         github.event.workflow_run.event == 'pull_request' &&
         github.event.workflow_run.conclusion == 'failure') ||
-       needs.command.outputs.command == 'autofix')
+       needs.command.outputs.command == 'autofix' ||
+       needs.dispatch.outputs.pr != '')
     runs-on: ${{ inputs.fix-runner-group != '' && fromJSON(inputs.fix-runner-labels != '' && format('{{"group":{0},"labels":{1}}}', toJSON(inputs.fix-runner-group), startsWith(inputs.fix-runner-labels, '[') && inputs.fix-runner-labels || toJSON(inputs.fix-runner-labels)) || format('{{"group":{0}}}', toJSON(inputs.fix-runner-group))) || fromJSON(inputs.fix-runs-on) }}
     permissions:
       contents: read
@@ -238,12 +298,12 @@ jobs:
       - name: Explain history rewrites
         env:
           GITHUB_TOKEN: ${{ github.token }}
-          CROPSHARE_PR: ${{ inputs.notice-pr || needs.fork.outputs.pr || needs.command.outputs.pr || github.event.workflow_run.pull_requests[0].number || 0 }}
+          CROPSHARE_PR: ${{ inputs.notice-pr || needs.fork.outputs.pr || needs.command.outputs.pr || needs.dispatch.outputs.pr || github.event.workflow_run.pull_requests[0].number || 0 }}
         run: cropshare notice --pr "$CROPSHARE_PR"
 
   prune:
     name: prune records
-    if: inputs.notice-pr == 0 && (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch')
+    if: inputs.notice-pr == 0 && (github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && inputs.dispatch-pr == 0))
     runs-on: ${{ inputs.fix-runner-group != '' && fromJSON(inputs.fix-runner-labels != '' && format('{{"group":{0},"labels":{1}}}', toJSON(inputs.fix-runner-group), startsWith(inputs.fix-runner-labels, '[') && inputs.fix-runner-labels || toJSON(inputs.fix-runner-labels)) || format('{{"group":{0}}}', toJSON(inputs.fix-runner-group))) || fromJSON(inputs.fix-runs-on) }}
     permissions:
       contents: write
@@ -261,7 +321,7 @@ jobs:
 
   autoupdate:
     name: autoupdate
-    if: inputs.autoupdate && inputs.notice-pr == 0 && (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch')
+    if: inputs.notice-pr == 0 && ((github.event_name == 'schedule' && inputs.autoupdate) || (github.event_name == 'workflow_dispatch' && inputs.dispatch-pr == 0))
     runs-on: ${{ inputs.fix-runner-group != '' && fromJSON(inputs.fix-runner-labels != '' && format('{{"group":{0},"labels":{1}}}', toJSON(inputs.fix-runner-group), startsWith(inputs.fix-runner-labels, '[') && inputs.fix-runner-labels || toJSON(inputs.fix-runner-labels)) || format('{{"group":{0}}}', toJSON(inputs.fix-runner-group))) || fromJSON(inputs.fix-runs-on) }}
     permissions:
       contents: write

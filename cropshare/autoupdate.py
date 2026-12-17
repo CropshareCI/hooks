@@ -265,8 +265,9 @@ def autoupdate(
     base = ci.autoupdate_branch or default_branch
     if base != default_branch:
         ci = read_ci_config(gh, repo, base)
-    if not ci.autoupdate:
-        return AutoupdateResult(False, "", base, (), "autoupdate is turned off (ci.autoupdate: false)", skipped=True)
+    if not ci.autoupdate and not force:
+        message = "scheduled autoupdate is turned off (ci.autoupdate: false); run it manually to update the hooks"
+        return AutoupdateResult(False, "", base, (), message, skipped=True)
     if not force and not is_due(ci.autoupdate_schedule, now or utcnow()):
         message = f"autoupdate schedule is {ci.autoupdate_schedule}; not due today"
         return AutoupdateResult(False, "", base, (), message, skipped=True)

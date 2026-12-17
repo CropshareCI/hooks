@@ -9,6 +9,11 @@ on:
   schedule:
     - cron: '17 6 * * 1'
   workflow_dispatch:
+    inputs:
+      pull-request:
+        description: Pull request number to check and fix now (with history rewrite); leave 0 to run autoupdate
+        type: number
+        default: 0
 
 permissions:
   contents: write
@@ -27,6 +32,7 @@ jobs:
       fix-runs-on: ${{ vars.CROPSHARE_FIX_RUNS_ON || vars.CROPSHARE_RUNS_ON || '"ubuntu-latest"' }}
       fix-runner-group: ${{ vars.CROPSHARE_FIX_RUNNER_GROUP || (vars.CROPSHARE_FIX_RUNS_ON == '' && vars.CROPSHARE_RUNNER_GROUP || '') }}
       fix-runner-labels: ${{ vars.CROPSHARE_FIX_RUNNER_LABELS || (vars.CROPSHARE_FIX_RUNS_ON == '' && vars.CROPSHARE_RUNNER_LABELS || '') }}
+      dispatch-pr: ${{ inputs.pull-request || 0 }}
     secrets:
       push-token: ${{ secrets.CROPSHARE_PUSH_TOKEN }}
       app-client-id: ${{ secrets.CROPSHARE_APP_CLIENT_ID }}
