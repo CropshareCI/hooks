@@ -33,3 +33,14 @@ def test_notebook_example_is_stored_without_outputs():
     code_cells = [c for c in notebook["cells"] if c["cell_type"] == "code"]
     assert code_cells
     assert all(c["outputs"] == [] and c["execution_count"] is None for c in code_cells)
+
+
+def test_single_file_example_matches_the_template():
+    example = ROOT / "examples" / "notebooks-single-file" / ".github" / "workflows" / "cropshare.yml"
+    assert example.read_text() == (ROOT / "templates" / "cropshare-single.yml").read_text()
+
+
+def test_single_file_example_shares_the_notebook_setup():
+    for name in (config.CONFIG_FILE, "analysis.ipynb"):
+        single = ROOT / "examples" / "notebooks-single-file" / name
+        assert single.read_text() == (ROOT / "examples" / "notebooks" / name).read_text()

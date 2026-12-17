@@ -55,6 +55,10 @@ on:
         description: Seconds allowed for running the hooks in that hooks job.
         type: number
         default: 900
+      notice-pr:
+        description: Pull request to post history rewrite notices for, when a single-file workflow calls this after its check. 0 leaves the notice to the workflow_run and comment paths.
+        type: number
+        default: 0
       workflow:
         description: Optional file name of the check workflow for cropshare run. Empty finds the check run for the commit by the reusable workflow it calls.
         type: string
@@ -212,7 +216,8 @@ jobs:
     needs: [fork, fork-fix, command, comment-autofix]
     if: >-
       always() &&
-      ((github.event_name == 'workflow_run' &&
+      (inputs.notice-pr > 0 ||
+       (github.event_name == 'workflow_run' &&
         github.event.workflow_run.event == 'pull_request' &&
         github.event.workflow_run.conclusion == 'failure') ||
        needs.command.outputs.command == 'autofix')
@@ -229,7 +234,7 @@ jobs:
       - name: Explain history rewrites
         env:
           GITHUB_TOKEN: ${{ github.token }}
-          CROPSHARE_PR: ${{ needs.fork.outputs.pr || needs.command.outputs.pr || github.event.workflow_run.pull_requests[0].number || 0 }}
+          CROPSHARE_PR: ${{ inputs.notice-pr || needs.fork.outputs.pr || needs.command.outputs.pr || github.event.workflow_run.pull_requests[0].number || 0 }}
         run: cropshare notice --pr "$CROPSHARE_PR"
 
   prune:
