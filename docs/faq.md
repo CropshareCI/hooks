@@ -106,14 +106,14 @@ one, use the two files, which handle forks through `workflow_run` and are not af
 [Getting started](getting-started.md#option-b-one-file).
 
 For private and internal repositories there is also
-[`templates/cropshare-single-private.yml`](../templates/cropshare-single-private.yml) (from the
-release after v2.2.0): the single file without `pull_request_target`, with one run per pull request
+[`templates/cropshare-single-private.yml`](../templates/cropshare-single-private.yml) (from
+v2.3.0): the single file without `pull_request_target`, with one run per pull request
 event. Fork pull requests, rare in private repositories, are checked but not fixed automatically.
 See [Private or internal repository](getting-started.md#private-or-internal-repository).
 
 ## We already use Renovate. Can we turn autoupdate off?
 
-Yes, from the release after v2.2.0. Set `autoupdate: false` in the `ci:` section, or pass
+Yes, from v2.3.0. Set `autoupdate: false` in the `ci:` section, or pass
 `autoupdate: false` to the fix workflow, and scheduled runs no longer update the hooks. A manual
 run still does, if you ever want one. Renovate updates the hook revisions in
 `.pre-commit-config.yaml` once its `pre-commit` manager is enabled
@@ -124,7 +124,7 @@ it also deletes expired history rewrite records. See
 
 ## Can I fix a pull request without commenting on it?
 
-Yes, from the release after v2.2.0. Start the fix workflow by hand with the pull request number:
+Yes, from v2.3.0. Start the fix workflow by hand with the pull request number:
 Actions, **cropshare fix**, Run workflow, `pull-request` (two files), or Actions, **cropshare**,
 Run workflow, task `autofix` and `pull-request` (single file). It does what a `cropshare autofix`
 comment does, history rewrite included. See

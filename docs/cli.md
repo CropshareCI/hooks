@@ -268,7 +268,7 @@ API errors fail the command.
 
 ## `cropshare pull-request`
 
-Trusted, from the release after v2.2.0. Resolves an open pull request for a manually started
+Trusted, from v2.3.0. Resolves an open pull request for a manually started
 autofix, so the fix workflow can re-run the check for it with autofix forced (see
 [workflows.md](workflows.md#jobs-1), jobs `dispatch` and `dispatch-autofix`).
 

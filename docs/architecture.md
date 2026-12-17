@@ -122,7 +122,7 @@ issue_comment (created, on a pull request, body starts with "cropshare ")
   -> fix.yml job comment-autofix ("comment autofix"), for autofix on an open pull request
        check.yml with pr, head-sha, base-sha, retrigger: <fix.yml retrigger>, force-autofix: true
 
-workflow_dispatch with dispatch-pr N > 0 (from the release after v2.2.0)
+workflow_dispatch with dispatch-pr N > 0 (from v2.3.0)
   -> fix.yml job dispatch ("manual pull request", pull-requests: read)
        cropshare pull-request --pr N (fails unless the pull request is open)
   -> fix.yml job dispatch-autofix ("manual autofix")

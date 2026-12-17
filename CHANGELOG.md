@@ -3,7 +3,7 @@
 Releases are published as immutable GitHub releases: a `vX.Y.Z` tag never moves. The major tag
 `vX` follows the latest `vX.Y.Z`.
 
-## Unreleased
+## 2.3.0 (2026-12-17)
 
 - Scheduled autoupdate can be turned off: `ci.autoupdate: false` in `.pre-commit-config.yaml`, or the
   `fix.yml` input `autoupdate: false`. Manual runs (`workflow_dispatch`, or `task: autoupdate` with the

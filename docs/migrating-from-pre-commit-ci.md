@@ -14,7 +14,7 @@ covered [at the end](#upgrading-from-cropshare-hooks-v1).
   [pre-commit-ci-config](https://github.com/pre-commit-ci/pre-commit-ci-config) package, so a file
   that pre-commit.ci accepts is accepted here and errors read the same. Cropshare adds four keys,
   `history_rewrite`, `history_rewrite_notice`, `history_rewrite_record_days` and
-  `changed_files_only` (and `autoupdate` from the release after v2.2.0), and one rule: `autoupdate_branch` cannot be `cropshare-update-config`. See [Configuration](configuration.md).
+  `changed_files_only` (and `autoupdate` from v2.3.0), and one rule: `autoupdate_branch` cannot be `cropshare-update-config`. See [Configuration](configuration.md).
 - **The default image.** The hooks job runs in `ghcr.io/pre-commit-ci/runner-image:latest-full`,
   pre-commit.ci's MIT-licensed runner image, so hook languages that work there work here.
 - **The behaviour.** Hooks run on every pull request and on pushes, fixes are committed to the pull
@@ -33,7 +33,7 @@ covered [at the end](#upgrading-from-cropshare-hooks-v1).
 | Logs | results.pre-commit.ci | The Actions run, with a step summary of the hook output |
 | Badge | results.pre-commit.ci badge | GitHub workflow badge (below) |
 | Required check | pre-commit.ci's status | The commit status `cropshare/pre-commit` |
-| Turning scheduled autoupdate off | Not possible | `autoupdate: false` in `ci:`, from the release after v2.2.0; manual runs still update ([Autoupdate](autoupdate.md#turning-autoupdate-off)) |
+| Turning scheduled autoupdate off | Not possible | `autoupdate: false` in `ci:`, from v2.3.0; manual runs still update ([Autoupdate](autoupdate.md#turning-autoupdate-off)) |
 | Hook network access | Never | Allowed by default; opt in to a network-less Docker sandbox ([Runners](runners.md#docker-sandbox)) |
 | Hook environment cache | Shared across all users | Per repository, in the Actions cache, so first runs are slower |
 | Fork pull requests | Fixes pushed by the app | Pushed by the fix workflow with a GitHub App or token; the fork must allow edits from maintainers ([Tokens and security](tokens-and-security.md#fork-pull-requests)) |

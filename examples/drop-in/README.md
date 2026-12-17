@@ -31,7 +31,7 @@ job follows.
 | Time to run the hooks | `run-timeout: &run-timeout 900` | seconds |
 | How fixes to same-repository pull requests are pushed | `retrigger: &retrigger never` | `always` (push with the token below so CI runs again) |
 | Push fixes to fork pull requests | `push-fixes: true` in the `fork` job | `false` (still check forks and post their status) |
-| Autoupdate pull requests | on | set `autoupdate: false` under `ci:` in `.pre-commit-config.yaml` when Renovate or Dependabot updates your hook revisions (needs the release after v2.2.0) |
+| Autoupdate pull requests | on | set `autoupdate: false` under `ci:` in `.pre-commit-config.yaml` when Renovate or Dependabot updates your hook revisions (needs v2.3.0) |
 | Weekly autoupdate time | `cron: '17 6 * * 1'` | any cron expression, in UTC (it also runs the clean-up of old history rewrite records) |
 | Branches checked on push | `branches: [main, master]` | your default branch |
 

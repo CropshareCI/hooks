@@ -9,7 +9,7 @@ Two commands can be given as a comment on a pull request:
 
 They replace pre-commit.ci's `pre-commit.ci autofix` and `pre-commit.ci run`. Both are handled by
 the `command` job of the **cropshare fix** workflow, so `cropshare-fix.yml` must be on the default
-branch. From the release after v2.2.0 the same autofix can also be
+branch. from v2.3.0 the same autofix can also be
 [started by hand](#starting-an-autofix-by-hand), without a comment.
 
 ## Writing a command
@@ -82,7 +82,7 @@ normal check; the `install-timeout` input of `fix.yml` sets its limit.
 
 ### Starting an autofix by hand
 
-From the release after v2.2.0, the same autofix can be started from the Actions tab instead of a
+from v2.3.0, the same autofix can be started from the Actions tab instead of a
 comment:
 
 | Setup | How |

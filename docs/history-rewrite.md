@@ -205,7 +205,7 @@ plain fix commit has neither: the fix is visible in the commit itself.
 
 A rewrite normally follows a failed check. To clean a pull request's notebooks now, for example
 with `autofix_prs: false` or after changing `history_rewrite`, comment `cropshare autofix` on it,
-or, from the release after v2.2.0, start the fix workflow by hand with the pull request number
+or, from v2.3.0, start the fix workflow by hand with the pull request number
 (Actions, **cropshare fix**, Run workflow, `pull-request`; with the single file, task `autofix`).
 Both re-run the check with autofix forced, rewrite the history when the patterns match, and post the
 notice. See [Comment commands](comment-commands.md#starting-an-autofix-by-hand).

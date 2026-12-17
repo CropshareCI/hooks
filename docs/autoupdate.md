@@ -95,7 +95,7 @@ updates:
 
 ## Turning autoupdate off
 
-From the release after v2.2.0, scheduled autoupdate can be turned off, for example when Renovate or
+from v2.3.0, scheduled autoupdate can be turned off, for example when Renovate or
 Dependabot already updates hook revisions. Manual runs (see [Running it now](#running-it-now)) still
 update the hooks on demand. There are two ways:
 

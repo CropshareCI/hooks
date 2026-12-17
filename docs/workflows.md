@@ -111,15 +111,14 @@ jobs:
       fix-runs-on: ${{ vars.CROPSHARE_FIX_RUNS_ON || vars.CROPSHARE_RUNS_ON || '"ubuntu-latest"' }}
       fix-runner-group: ${{ vars.CROPSHARE_FIX_RUNNER_GROUP || (vars.CROPSHARE_FIX_RUNS_ON == '' && vars.CROPSHARE_RUNNER_GROUP || '') }}
       fix-runner-labels: ${{ vars.CROPSHARE_FIX_RUNNER_LABELS || (vars.CROPSHARE_FIX_RUNS_ON == '' && vars.CROPSHARE_RUNNER_LABELS || '') }}
-      dispatch-pr: ${{ inputs.pull-request || 0 }}
+      dispatch-pr: ${{ fromJSON(inputs.pull-request || '0') }}
     secrets:
       push-token: ${{ secrets.CROPSHARE_PUSH_TOKEN }}
       app-client-id: ${{ secrets.CROPSHARE_APP_CLIENT_ID }}
       app-private-key: ${{ secrets.CROPSHARE_APP_PRIVATE_KEY }}
 ```
 
-The `pull-request` input and the `dispatch-pr` line are in the template from the release after
-v2.2.0.
+The `pull-request` input and the `dispatch-pr` line are in the template from v2.3.0.
 
 | Line | Why |
 | --- | --- |
@@ -127,7 +126,7 @@ v2.2.0.
 | `issue_comment: types: [created]` | Starts the `command` job for `cropshare autofix` and `cropshare run` comments, and after an `autofix` re-run the `notice` job. Comments on issues are filtered out by the job condition. |
 | `schedule: cron: '17 6 * * 1'` | Starts the `autoupdate` and `prune` jobs every Monday at 06:17 UTC. `prune` deletes expired [history rewrite records](history-rewrite.md#in-the-fix-workflow). `autoupdate_schedule: monthly` or `quarterly` is enforced by the command, which skips runs that are not due (see [autoupdate.md](autoupdate.md)). |
 | `workflow_dispatch:` with `pull-request` | Left at `0`: runs `autoupdate` and `prune` by hand; a manual run ignores `autoupdate_schedule` and `ci.autoupdate: false`. Set to a pull request number: checks and fixes that pull request now, with autofix forced (the `dispatch` and `dispatch-autofix` jobs), like a `cropshare autofix` comment. |
-| `dispatch-pr: ${{ inputs.pull-request \|\| 0 }}` | Passes that number to `fix.yml`. |
+| `dispatch-pr: ${{ fromJSON(inputs.pull-request \|\| '0') }}` | Passes that number to `fix.yml` as a number (`fromJSON` converts the text a manual run supplies). |
 | `permissions:` | The union of what the jobs in `fix.yml` request. A called workflow can only lower the permissions its caller grants, so every scope a job asks for must be granted here or the workflow fails to start. Each job then narrows it (see [fix.yml jobs](#jobs-1)). |
 | `runs-on`, `runner-group`, `runner-labels` | Where the `pre-commit` job of a re-run (fork fix or `cropshare autofix` comment) runs. This workflow sees your variables even for forks, so fork code runs on these runners in a re-run. |
 | `fix-runs-on`, `fix-runner-group`, `fix-runner-labels` | Where the trusted jobs run: `fork`, `command`, `notice`, `prune`, `autoupdate`, and the `autofix` job of a re-run. |
@@ -167,7 +166,7 @@ example.
 | Part | Value |
 | --- | --- |
 | `name` | `cropshare` |
-| Triggers | `pull_request`, `pull_request_target`, `push` to `main` or `master`, `issue_comment` (`created`), weekly `schedule` (`17 6 * * 1`), and `workflow_dispatch` with a `task` choice input, `check` (default), `autofix` or `autoupdate`, and a `pull-request` number input (`autofix` and `pull-request` from the release after v2.2.0) |
+| Triggers | `pull_request`, `pull_request_target`, `push` to `main` or `master`, `issue_comment` (`created`), weekly `schedule` (`17 6 * * 1`), and `workflow_dispatch` with a `task` choice input, `check` (default), `autofix` or `autoupdate`, and a `pull-request` number input (`autofix` and `pull-request` from v2.3.0) |
 | `permissions` | `contents: write`, `statuses: write`, `actions: write`, `pull-requests: write`, `issues: write`: the union of what the jobs need. Each job, and each job inside the reusable workflows, narrows them. |
 | Secrets | the same three, from `CROPSHARE_PUSH_TOKEN`, `CROPSHARE_APP_CLIENT_ID` and `CROPSHARE_APP_PRIVATE_KEY`, passed to `check`, `fork` and `fix` |
 | Variables | the runner variables of [runners.md](runners.md#organisation-and-repository-variables), plus `CROPSHARE_FORK_AUTOFIX` |
@@ -177,7 +176,7 @@ example.
 | `check` | `check.yml@v2` | `pull_request` from the same repository; `push`; `workflow_dispatch` with `task: check` | The normal check: read-only `pre-commit` job, then the `autofix` job pushes fixes (with `GITHUB_TOKEN`, `retrigger: never`) and posts `cropshare/pre-commit`. Permissions `contents: write`, `statuses: write`, `pull-requests: read`. Job-level concurrency group `cropshare-check-<pull request number or ref>`, `cancel-in-progress: true`. |
 | `fork` | `check.yml@v2` with `pr`, `head-sha`, `base-sha` from the event, `retrigger: always` and `push-fixes: ${{ vars.CROPSHARE_FORK_AUTOFIX != 'false' }}` | `pull_request_target` from a fork, always | Checks the fork's head commit, posts `cropshare/pre-commit` and, unless `CROPSHARE_FORK_AUTOFIX` is `false`, pushes the fix to the fork with the push token, in one run. Because `head-sha` is set, it is isolated exactly like the fix workflow's [fork re-run](#jobs-1): the `pre-commit` job checks out with `allow-unsafe-pr-checkout`, read-only, with no secrets and no hook cache. Same permissions as `check`; concurrency group `cropshare-fork-<pull request number>`, `cancel-in-progress: true`. |
 | `notice` | `fix.yml@v2` with `notice-pr` set to the pull request number | a `pull_request` or `pull_request_target` event, and `check` or `fork` concluded `failure` | Runs only the `notice` job of `fix.yml` (with `notice-pr` set, its `prune` and `autoupdate` jobs never start), which comments on any [history rewrite record](history-rewrite.md#in-the-fix-workflow) of the pull request. |
-| `fix` | `fix.yml@v2` with `dispatch-pr: ${{ inputs.task == 'autofix' && (inputs.pull-request \|\| -1) \|\| 0 }}` | `issue_comment`, `schedule`, `workflow_dispatch` with `task: autoupdate` or `task: autofix` | `cropshare autofix` and `cropshare run` comments (with the notice after an `autofix` re-run), weekly autoupdate and record expiry (`prune records`). `task: autoupdate` forces autoupdate; `task: autofix` with a pull request number checks and fixes that pull request with autofix forced, and without one does nothing (`dispatch-pr: -1`). |
+| `fix` | `fix.yml@v2` with `dispatch-pr: ${{ inputs.task == 'autofix' && fromJSON(inputs.pull-request \|\| '-1') \|\| 0 }}` | `issue_comment`, `schedule`, `workflow_dispatch` with `task: autoupdate` or `task: autofix` | `cropshare autofix` and `cropshare run` comments (with the notice after an `autofix` re-run), weekly autoupdate and record expiry (`prune records`). `task: autoupdate` forces autoupdate; `task: autofix` with a pull request number checks and fixes that pull request with autofix forced, and without one does nothing (`dispatch-pr: -1`). |
 
 Things to know:
 
@@ -213,7 +212,7 @@ job id, for example `check / pre-commit` and `fork / autofix`.
 
 ### `cropshare-single-private.yml` (private and internal repositories)
 
-From the release after v2.2.0,
+from v2.3.0,
 [`templates/cropshare-single-private.yml`](../templates/cropshare-single-private.yml) is the
 single-file template without `pull_request_target` and without the `fork` job, for private and
 internal repositories. [`examples/drop-in-private`](../examples/drop-in-private/README.md) is a
@@ -483,14 +482,14 @@ Keep the template's other `with:` and `secrets:` lines. What the sandbox isolate
 | `check-image` | string | `ghcr.io/pre-commit-ci/runner-image:latest-full` | Container image for that job (passed as `image`). An empty string runs it on the runner host. |
 | `sandbox` | string | `none` | `none` or `docker`, for that job. |
 | `sandbox-image` | string | `ghcr.io/pre-commit-ci/runner-image:latest-full` | Image for the Docker sandbox of that job. |
-| `dispatch-pr` | number | `0` | From the release after v2.2.0. When the workflow is started by hand, the pull request to check and fix now with autofix forced (the `dispatch` and `dispatch-autofix` jobs). `0` runs autoupdate and `prune records` instead, as before; a negative number runs neither (the single-file templates pass `-1` for `task: autofix` without a number). Ignored for other events. |
+| `dispatch-pr` | number | `0` | from v2.3.0. When the workflow is started by hand, the pull request to check and fix now with autofix forced (the `dispatch` and `dispatch-autofix` jobs). `0` runs autoupdate and `prune records` instead, as before; a negative number runs neither (the single-file templates pass `-1` for `task: autofix` without a number). Ignored for other events. |
 | `notice-pr` | number | `0` | Pull request to post [history rewrite notices](history-rewrite.md#in-the-fix-workflow) for, set by the single-file template's `notice` job after its check. When greater than `0`, the `notice` job runs for that pull request whatever the event, and the `prune` and `autoupdate` jobs, which otherwise run on `workflow_dispatch`, are skipped, so a notice call never starts them. `0` leaves the notice to the `workflow_run` and comment paths. |
 | `fork-autofix` | boolean | `true` | Post the status for passing fork checks, and re-check failed ones with write access and push their fixes with the push token. `false` turns the `fork` and `fork autofix` jobs off: fork pull requests then only get their own check run. |
 | `install-timeout` | number | `900` | Seconds allowed for installing hook environments in the `pre-commit` job of both re-runs. |
 | `run-timeout` | number | `900` | Seconds allowed for each `pre-commit run` in that job. |
 | `workflow` | string | `''` | Optional file name of the check workflow for `cropshare run`. Empty finds the check run for the commit by the reusable workflow it calls. |
 | `retrigger` | string | `never` | Passed to the check when a `cropshare autofix` comment or a manual autofix (`dispatch-pr`) re-runs it. Fork re-runs always use `always`. |
-| `autoupdate` | boolean | `true` | From the release after v2.2.0. `false` skips the `autoupdate` job on scheduled runs, for repositories whose hook revisions are updated by Renovate or Dependabot; manual `workflow_dispatch` runs still update the hooks. Only that job is affected: `prune records`, comment commands and fork fixes run as before. `ci.autoupdate: false` in `.pre-commit-config.yaml` does the same per repository; see [Autoupdate](autoupdate.md#turning-autoupdate-off). |
+| `autoupdate` | boolean | `true` | from v2.3.0. `false` skips the `autoupdate` job on scheduled runs, for repositories whose hook revisions are updated by Renovate or Dependabot; manual `workflow_dispatch` runs still update the hooks. Only that job is affected: `prune records`, comment commands and fork fixes run as before. `ci.autoupdate: false` in `.pre-commit-config.yaml` does the same per repository; see [Autoupdate](autoupdate.md#turning-autoupdate-off). |
 | `autoupdate-sandbox` | string | `none` | `none` or `docker`: where `pre-commit autoupdate` runs. |
 | `image` | string | `ghcr.io/pre-commit-ci/runner-image:latest-full` | Image used when `autoupdate-sandbox` is `docker`. |
 
@@ -557,7 +556,7 @@ the comment. See [comment-commands.md](comment-commands.md).
 
 **`dispatch`** (display name `manual pull request`) and **`dispatch-autofix`** (display name `manual autofix`)
 
-From the release after v2.2.0.
+from v2.3.0.
 
 | | |
 | --- | --- |

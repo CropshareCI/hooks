@@ -172,7 +172,7 @@ complete example, and [Workflows](workflows.md#cropshare-singleyml-one-file) has
 
 ### Private or internal repository
 
-From the release after v2.2.0, a private or internal repository can use
+from v2.3.0, a private or internal repository can use
 [`templates/cropshare-single-private.yml`](../templates/cropshare-single-private.yml) instead. It is
 the single file without `pull_request_target` and without the `fork` job. Until that release the
 file is only on `main`; afterwards, `v2` in the URL works too:
@@ -303,7 +303,7 @@ See [Autoupdate](autoupdate.md).
 | Update hook revisions now | Actions, cropshare fix, Run workflow, `pull-request` left at `0` | task `autoupdate` |
 | Check and fix a pull request now, as `cropshare autofix` does | Actions, cropshare fix, Run workflow, `pull-request` set to its number | task `autofix`, `pull-request` set to its number |
 
-The last row is available from the release after v2.2.0; see
+The last row is available from v2.3.0; see
 [Comment commands](comment-commands.md#starting-an-autofix-by-hand).
 
 ## Pinning a version
