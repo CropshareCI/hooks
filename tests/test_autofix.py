@@ -607,6 +607,7 @@ def autofix_args(**overrides) -> argparse.Namespace:
         "push_token_env": "CROPSHARE_PUSH_TOKEN",
         "retrigger": "never",
         "run_url": RUN_URL,
+        "report_only": False,
     }
     return argparse.Namespace(**{**defaults, **overrides})
 
@@ -769,3 +770,15 @@ def test_plain_fix_has_no_audit_commit(tmp_path: Path) -> None:
     assert scn.apply().pushed
     assert audit_commits(scn.server.path(REPO)) == []
     assert commit_comments(scn.fake) == []
+
+
+def test_main_report_only_posts_status_without_pushing(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    scn = make_scenario(tmp_path, fork=True)
+    outputs = run_main(tmp_path, monkeypatch, scn, "pull_request_target")
+    hand_over(monkeypatch, scn.artifact())
+    monkeypatch.setenv("CROPSHARE_PUSH_TOKEN", "secret-token")
+    assert autofix.main(autofix_args(expected_sha=scn.head, report_only=True)) == 0
+    assert scn.branch_head() == scn.head
+    assert statuses(scn.fake) == [(scn.head, "failure", RUN_URL)]
+    assert read_outputs(outputs)["pushed"] == "false"
+    assert "turned off" in (tmp_path / "summary.md").read_text()

@@ -71,6 +71,10 @@ on:
         description: Push the fix even when autofix_prs is false (used by the cropshare autofix comment).
         type: boolean
         default: false
+      push-fixes:
+        description: Push fixes at all. false only posts the cropshare/pre-commit status.
+        type: boolean
+        default: true
     secrets:
       push-token:
         description: Personal access token used to push fixes to forks or with retrigger always.
@@ -205,12 +209,16 @@ jobs:
           CROPSHARE_EXPECTED_SHA: ${{ inputs.head-sha || github.event.pull_request.head.sha || github.sha }}
           CROPSHARE_RETRIGGER: ${{ inputs.retrigger }}
           CROPSHARE_FORCE: ${{ inputs.force-autofix }}
+          CROPSHARE_PUSH_FIXES: ${{ inputs.push-fixes }}
         run: |
-          force=()
+          flags=()
           if [ "$CROPSHARE_FORCE" = true ]; then
-            force=(--force)
+            flags+=(--force)
           fi
-          cropshare autofix "${force[@]}" \
+          if [ "$CROPSHARE_PUSH_FIXES" != true ]; then
+            flags+=(--report-only)
+          fi
+          cropshare autofix "${flags[@]}" \
             --expected-sha "$CROPSHARE_EXPECTED_SHA" \
             --pr "$CROPSHARE_PR" \
             --result "$CROPSHARE_RESULT" \

@@ -3,6 +3,19 @@
 Releases are published as immutable GitHub releases: a `vX.Y.Z` tag never moves. The major tag
 `vX` follows the latest `vX.Y.Z`.
 
+## 2.2.0 (2026-12-17)
+
+- Optional single-file setup: [`templates/cropshare-single.yml`](templates/cropshare-single.yml)
+  replaces both workflow files. Fork pull requests are checked and fixed through
+  `pull_request_target` in the same isolated way as the fix workflow's re-run, so they are fixed in
+  one run; every pull request event starts two runs, one of which skips straight away. Set
+  `CROPSHARE_FORK_AUTOFIX` to `false` to check forks read-only instead.
+- `fix.yml` input `notice-pr` posts history rewrite notices for a given pull request.
+- [`examples/notebooks-single-file/`](examples/notebooks-single-file/README.md): the notebook example
+  with one workflow file.
+
+The two-file templates are unchanged and keep working.
+
 ## 2.1.0 (2026-12-17)
 
 - History rewrites no longer push anything but the rewritten commits to the pull request branch. The

@@ -22,15 +22,15 @@ branch. Do not also install the two-file templates.
 | Job | Runs on | Does |
 | --- | --- | --- |
 | `check` | `pull_request` from the same repository, `push`, `workflow_dispatch` with task `check` | Runs the hooks read-only, then pushes the fix (including history rewrites) and posts `cropshare/pre-commit`. |
-| `fork` | `pull_request_target` from a fork | The same, for fork pull requests: hooks run read-only without secrets or cache, and the fix is pushed to the fork with the push token. |
+| `fork` | `pull_request_target` from a fork | The same, for fork pull requests: hooks run read-only without secrets or cache, and the fix is pushed to the fork with the push token (unless `CROPSHARE_FORK_AUTOFIX` is `false`). |
 | `notice` | after `check` or `fork` failed | Comments on the pull request about any history rewrite record. |
 | `fix` | `issue_comment`, `schedule`, `workflow_dispatch` with task `autoupdate` | `cropshare autofix` / `cropshare run` comments, weekly autoupdate and record expiry. |
 
 Every pull request event starts two runs, one for `pull_request` and one for `pull_request_target`;
 the one that does not apply finishes straight away with its jobs skipped.
 
-Set the repository or organisation variable `CROPSHARE_FORK_AUTOFIX` to `false` to check fork pull
-requests in their own read-only `pull_request` run instead, without pushing fixes to them.
+Set the repository or organisation variable `CROPSHARE_FORK_AUTOFIX` to `false` to keep checking
+fork pull requests, and posting their status, without ever pushing fixes to them.
 
 What happens to a pull request with notebook outputs is the same as in the two-file setup; see
 [`examples/notebooks`](../notebooks/README.md#what-happens-to-a-pull-request) and

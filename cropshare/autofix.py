@@ -716,6 +716,10 @@ def main(args: argparse.Namespace) -> int:
         posted = post_result_status(gh, repo, args.expected_sha, args.result, run_url)
         if posted:
             lines.append(posted)
+        if getattr(args, "report_only", False):
+            lines.append("Pushing fixes is turned off for this run; only the status was posted.")
+            _report(None, lines)
+            return 0
         encoded = ghactions.env(args.fix_env) if args.fix_env else ""
         if not encoded:
             if ghactions.env("CROPSHARE_FIX_TOO_LARGE") == "true":

@@ -70,6 +70,7 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--push-token-env", default="CROPSHARE_PUSH_TOKEN")
     p.add_argument("--retrigger", choices=("never", "always"), default="never")
     p.add_argument("--run-url", default="")
+    p.add_argument("--report-only", action="store_true")
     p.set_defaults(func=_lazy("autofix"))
 
     p = sub.add_parser("autoupdate", help="trusted: run pre-commit autoupdate and open or refresh the update pull request")

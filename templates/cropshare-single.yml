@@ -28,7 +28,7 @@ jobs:
   check:
     if: >-
       (github.event_name == 'pull_request' &&
-       (github.event.pull_request.head.repo.full_name == github.repository || vars.CROPSHARE_FORK_AUTOFIX == 'false')) ||
+       github.event.pull_request.head.repo.full_name == github.repository) ||
       github.event_name == 'push' ||
       (github.event_name == 'workflow_dispatch' && inputs.task == 'check')
     permissions:
@@ -54,8 +54,7 @@ jobs:
   fork:
     if: >-
       github.event_name == 'pull_request_target' &&
-      github.event.pull_request.head.repo.full_name != github.repository &&
-      vars.CROPSHARE_FORK_AUTOFIX != 'false'
+      github.event.pull_request.head.repo.full_name != github.repository
     permissions:
       contents: write
       statuses: write
@@ -72,6 +71,7 @@ jobs:
       fix-runner-group: ${{ vars.CROPSHARE_FIX_RUNNER_GROUP || (vars.CROPSHARE_FIX_RUNS_ON == '' && vars.CROPSHARE_RUNNER_GROUP || '') }}
       fix-runner-labels: ${{ vars.CROPSHARE_FIX_RUNNER_LABELS || (vars.CROPSHARE_FIX_RUNS_ON == '' && vars.CROPSHARE_RUNNER_LABELS || '') }}
       retrigger: always
+      push-fixes: ${{ vars.CROPSHARE_FORK_AUTOFIX != 'false' }}
       pr: ${{ github.event.pull_request.number }}
       head-sha: ${{ github.event.pull_request.head.sha }}
       base-sha: ${{ github.event.pull_request.base.sha }}
@@ -82,7 +82,10 @@ jobs:
 
   notice:
     needs: [check, fork]
-    if: always() && (needs.check.result == 'failure' || needs.fork.result == 'failure')
+    if: >-
+      always() &&
+      (github.event_name == 'pull_request' || github.event_name == 'pull_request_target') &&
+      (needs.check.result == 'failure' || needs.fork.result == 'failure')
     uses: cropshareci/hooks/.github/workflows/fix.yml@v2
     with:
       fix-runs-on: ${{ vars.CROPSHARE_FIX_RUNS_ON || vars.CROPSHARE_RUNS_ON || '"ubuntu-latest"' }}
