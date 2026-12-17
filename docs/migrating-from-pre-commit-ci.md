@@ -14,7 +14,7 @@ covered [at the end](#upgrading-from-cropshare-hooks-v1).
   [pre-commit-ci-config](https://github.com/pre-commit-ci/pre-commit-ci-config) package, so a file
   that pre-commit.ci accepts is accepted here and errors read the same. Cropshare adds four keys,
   `history_rewrite`, `history_rewrite_notice`, `history_rewrite_record_days` and
-  `changed_files_only`, and one rule: `autoupdate_branch` cannot be `cropshare-update-config`. See [Configuration](configuration.md).
+  `changed_files_only` (and `autoupdate` from the release after v2.2.0), and one rule: `autoupdate_branch` cannot be `cropshare-update-config`. See [Configuration](configuration.md).
 - **The default image.** The hooks job runs in `ghcr.io/pre-commit-ci/runner-image:latest-full`,
   pre-commit.ci's MIT-licensed runner image, so hook languages that work there work here.
 - **The behaviour.** Hooks run on every pull request and on pushes, fixes are committed to the pull
@@ -33,6 +33,7 @@ covered [at the end](#upgrading-from-cropshare-hooks-v1).
 | Logs | results.pre-commit.ci | The Actions run, with a step summary of the hook output |
 | Badge | results.pre-commit.ci badge | GitHub workflow badge (below) |
 | Required check | pre-commit.ci's status | The commit status `cropshare/pre-commit` |
+| Turning autoupdate off | Not possible | `autoupdate: false` in `ci:`, from the release after v2.2.0 ([Autoupdate](autoupdate.md#turning-autoupdate-off)) |
 | Hook network access | Never | Allowed by default; opt in to a network-less Docker sandbox ([Runners](runners.md#docker-sandbox)) |
 | Hook environment cache | Shared across all users | Per repository, in the Actions cache, so first runs are slower |
 | Fork pull requests | Fixes pushed by the app | Pushed by the fix workflow with a GitHub App or token; the fork must allow edits from maintainers ([Tokens and security](tokens-and-security.md#fork-pull-requests)) |
@@ -50,7 +51,8 @@ the network will run here if you remove them from `skip`, unless you enable the 
 
 1. Follow [Getting started](getting-started.md) to add `cropshare.yml` and `cropshare-fix.yml` and
    get them onto the default branch, or the single file `cropshare-single.yml` instead
-   ([Option B: one file](getting-started.md#option-b-one-file)).
+   ([Option B: one file](getting-started.md#option-b-one-file)), or for a private or internal
+   repository `cropshare-single-private.yml`.
 2. Uninstall pre-commit.ci, so two services do not push fixes to the same pull requests:
    - for an organisation: organisation **Settings, GitHub Apps**, then **Configure** next to
      pre-commit ci, and either remove the repository from the app's repository list or uninstall

@@ -66,11 +66,11 @@ delimiter.
 ## `cropshare config`
 
 Validates `.pre-commit-config.yaml` with the upstream pre-commit.ci schema (`pre-commit-ci-config`)
-plus the Cropshare `history_rewrite`, `history_rewrite_notice`, `history_rewrite_record_days` and
-`changed_files_only` keys, and exports the resolved `ci:` settings below as step outputs (the last
-three are validated but not exported). The workflows do not call it: `cropshare run`
-performs the same validation and reports a bad configuration as `result=error`. Use it to validate
-before pushing, or as a step in another CI system.
+plus the Cropshare `history_rewrite`, `history_rewrite_notice`, `history_rewrite_record_days`,
+`changed_files_only` and `autoupdate` keys, and exports the resolved `ci:` settings below as step
+outputs (the last four are validated but not exported). The workflows do not call it:
+`cropshare run` performs the same validation and reports a bad configuration as `result=error`.
+Use it to validate before pushing, or as a step in another CI system.
 
 | Flag | Default | Meaning |
 | --- | --- | --- |
@@ -89,8 +89,8 @@ before pushing, or as a step in another CI system.
 
 Prints `<path>: ok` and exits 0 when valid. On a missing file, invalid YAML, a schema error, a
 reserved `autoupdate_branch`, a malformed `history_rewrite`, a `history_rewrite_notice` or
-`changed_files_only` that is not a boolean, or a `history_rewrite_record_days` that is not a whole
-number of 0 or more, it prints an `::error::` line and exits 1. The keys
+`changed_files_only` or `autoupdate` that is not a boolean, or a `history_rewrite_record_days`
+that is not a whole number of 0 or more, it prints an `::error::` line and exits 1. The keys
 themselves are described in [configuration.md](configuration.md).
 
 ## `cropshare run`
@@ -214,7 +214,9 @@ Behaviour:
 5. Decodes and checks the fix as described in
    [tokens-and-security.md](tokens-and-security.md#the-handed-over-fix-is-hostile-input), then
    applies it as described in [architecture.md](architecture.md#autofix-job). During a
-   `pull_request` event it never pushes to a fork; it says that the fix workflow will.
+   `pull_request` event it never pushes to a fork; it declines with "a fork's own pull_request run
+   cannot push to the fork; fork fixes come from the cropshare fix workflow or the single-file
+   template's fork job, where installed".
 6. After pushing with `GITHUB_TOKEN`, posts `cropshare/pre-commit` on the new head: `success`
    ("pre-commit hooks pass after autofix") when the hooks were clean after the fix, else `failure`
    ("pre-commit hooks still fail after autofix"). After a push that retriggers CI it posts nothing.
@@ -357,16 +359,18 @@ Behaviour:
 
 1. Reads the configuration from the default branch through the API; when `ci.autoupdate_branch`
    is set, reads it again from that branch, which becomes the base.
-2. Unless forced, exits 0 with a notice when the schedule is not due: `weekly` always runs,
+2. When that configuration has `ci.autoupdate: false`, exits 0 with the notice "autoupdate is
+   turned off (ci.autoupdate: false)", even with `--force` or on `workflow_dispatch`.
+3. Unless forced, exits 0 with a notice when the schedule is not due: `weekly` always runs,
    `monthly` runs on days 1 to 7, `quarterly` on days 1 to 7 of January, April, July and October
    (UTC).
-3. Clones the base branch at depth 1 into a temporary directory and runs `pre-commit autoupdate`
+4. Clones the base branch at depth 1 into a temporary directory and runs `pre-commit autoupdate`
    with a fresh `PRE_COMMIT_HOME`. With `--sandbox docker` it runs as your user id with all
    capabilities dropped, `no-new-privileges` and `HOME=/tmp`, with network access (it has to
    clone hook repositories).
-4. If the configuration is unchanged, closes an open update pull request with a comment and
+5. If the configuration is unchanged, closes an open update pull request with a comment and
    deletes the `cropshare-update-config` branch (even when no pull request is open).
-5. Otherwise commits with `autoupdate_commit_msg` as the bot, force-pushes
+6. Otherwise commits with `autoupdate_commit_msg` as the bot, force-pushes
    `cropshare-update-config`, and creates or updates the pull request against the base. The title
    is the first non-empty line of `autoupdate_commit_msg`; the body lists each changed `rev`, with
    compare links for `https://github.com` repositories and for the `GITHUB_SERVER_URL` host.
@@ -379,7 +383,7 @@ runs on the update pull request.
 | `updated` | `true` when the update branch was pushed |
 | `pr` | URL of the update pull request, or empty |
 
-Exit status: 0 when it updated, found nothing to update or was not due; 1 when
+Exit status: 0 when it updated, found nothing to update, was not due or is turned off; 1 when
 `GITHUB_REPOSITORY` is unset, the configuration is missing or invalid, `pre-commit autoupdate`
 failed without changing anything, or an API or git call failed. If `pre-commit autoupdate` exits
 non-zero but changed some revisions, it warns and proposes those changes. User documentation is

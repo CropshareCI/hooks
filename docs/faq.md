@@ -105,6 +105,22 @@ public repositories by default, so there it needs an Actions policy that allows 
 one, use the two files, which handle forks through `workflow_run` and are not affected. See
 [Getting started](getting-started.md#option-b-one-file).
 
+For private and internal repositories there is also
+[`templates/cropshare-single-private.yml`](../templates/cropshare-single-private.yml) (from the
+release after v2.2.0): the single file without `pull_request_target`, with one run per pull request
+event. Fork pull requests, rare in private repositories, are checked but not fixed automatically.
+See [Private or internal repository](getting-started.md#private-or-internal-repository).
+
+## We already use Renovate. Can we turn autoupdate off?
+
+Yes, from the release after v2.2.0. Set `autoupdate: false` in the `ci:` section, or pass
+`autoupdate: false` to the fix workflow. Renovate updates the hook revisions in
+`.pre-commit-config.yaml` once its `pre-commit` manager is enabled
+(`"pre-commit": {"enabled": true}` in `renovate.json`). The weekly schedule keeps running, because
+it also deletes expired history rewrite records. See
+[Autoupdate](autoupdate.md#turning-autoupdate-off) and
+[Configuration](configuration.md#using-renovate-or-dependabot-instead).
+
 ## Can it check only the files a pull request changes?
 
 Yes, with `changed_files_only: true` in the `ci:` section. pre-commit.ci always runs

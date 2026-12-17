@@ -49,7 +49,10 @@ runners**, selected by label or runner group.
    in one workflow, and fixes fork pull requests in a single run through `pull_request_target`.
    Every pull request event then starts two runs, one of which is skipped. Works as installed on
    private and internal repositories; on public ones GitHub blocks `pull_request_target` by default,
-   so it needs an Actions policy that allows it, or use the two files instead. See
+   so it needs an Actions policy that allows it, or use the two files instead. Private and
+   internal repositories can also use
+   [`templates/cropshare-single-private.yml`](templates/cropshare-single-private.yml), without
+   `pull_request_target` and with one run per event. See
    [Getting started](docs/getting-started.md#option-b-one-file).
 
    ```bash

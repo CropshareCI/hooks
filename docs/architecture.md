@@ -20,7 +20,7 @@ Python 3.11 or later).
 | `cropshare config` | `cropshare/cli.py` | either |
 | Reusable workflows | `.github/workflows/check.yml`, `.github/workflows/fix.yml` | `check.yml`: untrusted `pre-commit` job, trusted `autofix` job; `fix.yml`: trusted |
 | Composite action | `actions/setup/action.yml` | installs the package into a venv |
-| Consumer templates | `templates/cropshare.yml` and `templates/cropshare-fix.yml`, or `templates/cropshare-single.yml` alone | copied into user repositories |
+| Consumer templates | `templates/cropshare.yml` and `templates/cropshare-fix.yml`, or `templates/cropshare-single.yml` (or `cropshare-single-private.yml`) alone | copied into user repositories |
 
 ## Module map
 
@@ -168,6 +168,10 @@ does not apply has only skipped jobs. The `fork` job does in one run what the fi
 isolation. `notice-pr` makes `fix.yml`'s `notice` job run for that pull request whatever the event,
 and keeps its `prune` and `autoupdate` jobs from starting;
 `fix.yml`'s `fork` job never runs, since nothing triggers `workflow_run`.
+
+`templates/cropshare-single-private.yml`, for private and internal repositories, drops
+`pull_request_target` and the `fork` job: `check` takes every `pull_request` event, forks included,
+`notice` needs only `check`, and each pull request event starts one run.
 
 ### Autoupdate
 

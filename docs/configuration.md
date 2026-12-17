@@ -10,6 +10,7 @@ policy) are inputs of the reusable workflows instead; see [Workflows](workflows.
 | --- | --- | --- | --- |
 | `autofix_commit_msg` | non-empty string | `[cropshare] auto fixes from pre-commit hooks`, a blank line, and `for more information, see https://github.com/cropshareci/hooks` | Message of autofix commits, including the commit that carries the remaining fixes after a [history rewrite](history-rewrite.md). |
 | `autofix_prs` | boolean | `true` | When `true`, fixes are pushed to pull requests automatically. When `false`, the check still fails and reports the fix, but it is only pushed when someone comments `cropshare autofix`. |
+| `autoupdate` | boolean | `true` | Cropshare extension, from the release after v2.2.0. `false` turns autoupdate off: the autoupdate job stops without doing anything, also on manual runs. See [`autoupdate`](#autoupdate). |
 | `autoupdate_branch` | string | `''` | Branch the autoupdate pull request targets. Empty means the repository's default branch. Cannot be `cropshare-update-config` or `pre-commit-ci-update-config`. |
 | `autoupdate_commit_msg` | non-empty string | `[cropshare] pre-commit autoupdate` | Message of the autoupdate commit. Its first non-empty line is the pull request title. |
 | `autoupdate_schedule` | `weekly`, `monthly` or `quarterly` | `weekly` | How often scheduled autoupdate runs make changes. See [Autoupdate](autoupdate.md#schedule). |
@@ -32,6 +33,33 @@ With `autofix_prs: false`, the autofix job still posts the `cropshare/pre-commit
 before pushing, with the notice "autofix_prs is false in .pre-commit-config.yaml; comment
 `cropshare autofix` on the pull request to apply the fixes". The comment command applies the fix
 regardless of this setting; see [Comment commands](comment-commands.md).
+
+### `autoupdate`
+
+`true` or `false`, default `true`, available from the release after v2.2.0. With `false`, the
+autoupdate job reads the configuration (from the default branch, then from `autoupdate_branch` if
+set), and stops with the notice "autoupdate is turned off (ci.autoupdate: false)" before the
+schedule check. A manual run (`workflow_dispatch`, which otherwise forces an update) stops the same
+way. Record clean-up and every other job of the fix workflow are unaffected. The fix workflow's
+`autoupdate` input skips the job altogether instead; see
+[Autoupdate](autoupdate.md#turning-autoupdate-off).
+
+This key is not part of pre-commit.ci's schema, which has no way to turn autoupdate off; Cropshare
+validates it itself. A value other than a boolean is an error.
+
+#### Using Renovate or Dependabot instead
+
+If another tool already keeps hook revisions current, set `autoupdate: false` so that two tools do
+not open competing pull requests. Renovate updates the `rev:` of the hooks in
+`.pre-commit-config.yaml` once its `pre-commit` manager is enabled in `renovate.json`:
+
+```json
+{
+  "pre-commit": {
+    "enabled": true
+  }
+}
+```
 
 ### `autoupdate_branch`
 
@@ -141,6 +169,7 @@ ci:
   autoupdate_branch: develop
   autoupdate_commit_msg: 'chore: update pre-commit hooks'
   autoupdate_schedule: monthly
+  autoupdate: false
   skip: [mypy]
   submodules: true
   history_rewrite: ['*.ipynb']
@@ -172,15 +201,15 @@ repos:
 | --- | --- | --- |
 | Hooks job (`cropshare run`) | The checked-out commit: the pull request head, or the pushed commit | `skip`, `submodules`, `history_rewrite`, `changed_files_only` |
 | Autofix job (`cropshare autofix`, also after a `cropshare autofix` comment) | The checked commit, read through the API, never from the handed-over fix | `autofix_prs`, `autofix_commit_msg`, `history_rewrite`, `history_rewrite_notice` |
-| Autoupdate job (`cropshare autoupdate`) | The default branch, then `autoupdate_branch` if set | `autoupdate_branch`, `autoupdate_schedule`, `autoupdate_commit_msg` |
+| Autoupdate job (`cropshare autoupdate`) | The default branch, then `autoupdate_branch` if set | `autoupdate`, `autoupdate_branch`, `autoupdate_schedule`, `autoupdate_commit_msg` |
 | Notice and prune jobs (`cropshare notice`, `cropshare prune`) | The default branch, read through the API | `history_rewrite_record_days` |
 
 ## Validation
 
 Validation uses pre-commit.ci's schema (the `pre-commit-ci-config` package), then Cropshare's own
 checks for `history_rewrite`, `history_rewrite_notice`, `history_rewrite_record_days`,
-`changed_files_only` and the update branch name. Besides the `ci:` keys, the schema requires a
-`repos:` list in which every repository has a `repo` and every hook an `id`.
+`changed_files_only`, `autoupdate` and the update branch name. Besides the `ci:` keys, the schema
+requires a `repos:` list in which every repository has a `repo` and every hook an `id`.
 
 ### How errors surface
 
@@ -204,6 +233,7 @@ checks for `history_rewrite`, `history_rewrite_notice`, `history_rewrite_record_
 | Bad `history_rewrite_notice` | `.pre-commit-config.yaml: ci.history_rewrite_notice must be true or false` |
 | Bad `history_rewrite_record_days` | `.pre-commit-config.yaml: ci.history_rewrite_record_days must be a whole number of days, 0 or more` |
 | Bad `changed_files_only` | `.pre-commit-config.yaml: ci.changed_files_only must be true or false` |
+| Bad `autoupdate` | `.pre-commit-config.yaml: ci.autoupdate must be true or false` |
 | Reserved update branch | `.pre-commit-config.yaml: ci.autoupdate_branch cannot be 'cropshare-update-config'` |
 
 Schema messages span several lines in the log, one per `==>` step.

@@ -200,6 +200,33 @@ Things to know:
 The required status is still `cropshare/pre-commit`. Job names in the checks list start with the
 job id, for example `check / pre-commit` and `fork / autofix`.
 
+### `cropshare-single-private.yml` (private and internal repositories)
+
+From the release after v2.2.0,
+[`templates/cropshare-single-private.yml`](../templates/cropshare-single-private.yml) is the
+single-file template without `pull_request_target` and without the `fork` job, for private and
+internal repositories. [`examples/drop-in-private`](../examples/drop-in-private/README.md) is a
+copy with the settings written in instead of variables.
+
+| Job | Runs when | Difference from `cropshare-single.yml` |
+| --- | --- | --- |
+| `check` | every `pull_request` event (forks included), `push`, `workflow_dispatch` with `task: check` | Takes fork pull requests too, in their own `pull_request` run. |
+| `notice` | a `pull_request` event, and `check` concluded `failure` | Needs only `check`. |
+| `fix` | `issue_comment`, `schedule`, `workflow_dispatch` with `task: autoupdate` | None. |
+
+- **One run per pull request event**, since `pull_request_target` is not used. For the same reason
+  GitHub's default block on `pull_request_target` in public repositories does not apply, and no
+  Actions policy is needed.
+- **Fork pull requests** are rare in private repositories (the organisation must allow forking
+  private repositories). They are checked; their `cropshare/pre-commit` status is posted only when
+  the repository setting "Send write tokens to workflows from fork pull requests" is on, and fixes
+  are not pushed to forks automatically. A `cropshare autofix` comment still re-runs the check
+  with write access through the `fix` job, as in the other setups, and can push with a push token.
+- `CROPSHARE_FORK_AUTOFIX` has no effect, as there is no `fork` job.
+
+If the repository becomes public or starts taking fork pull requests, switch to
+`cropshare-single.yml` or the two-file templates.
+
 ### Where each file must be
 
 `cropshare.yml` runs on `pull_request` from the pull request's own copy, so adding it in a pull
@@ -451,6 +478,7 @@ Keep the template's other `with:` and `secrets:` lines. What the sandbox isolate
 | `run-timeout` | number | `900` | Seconds allowed for each `pre-commit run` in that job. |
 | `workflow` | string | `''` | Optional file name of the check workflow for `cropshare run`. Empty finds the check run for the commit by the reusable workflow it calls. |
 | `retrigger` | string | `never` | Passed to the check when a `cropshare autofix` comment re-runs it. Fork re-runs always use `always`. |
+| `autoupdate` | boolean | `true` | From the release after v2.2.0. `false` skips the `autoupdate` job entirely, for repositories whose hook revisions are updated by Renovate or Dependabot. Only that job is affected: `prune records`, comment commands and fork fixes run as before. `ci.autoupdate: false` in `.pre-commit-config.yaml` does the same per repository; see [Autoupdate](autoupdate.md#turning-autoupdate-off). |
 | `autoupdate-sandbox` | string | `none` | `none` or `docker`: where `pre-commit autoupdate` runs. |
 | `image` | string | `ghcr.io/pre-commit-ci/runner-image:latest-full` | Image used when `autoupdate-sandbox` is `docker`. |
 
@@ -544,12 +572,13 @@ that no longer exist. With the template's weekly schedule, records are pruned on
 
 | | |
 | --- | --- |
-| Runs when | `inputs.notice-pr == 0 && (github.event_name == 'schedule' \|\| github.event_name == 'workflow_dispatch')`: never in a notice call |
+| Runs when | `inputs.autoupdate && inputs.notice-pr == 0 && (github.event_name == 'schedule' \|\| github.event_name == 'workflow_dispatch')`: never in a notice call, and never when the `autoupdate` input is `false` |
 | `permissions` | `contents: write`, `pull-requests: write` |
 | `concurrency` | `cropshare-autoupdate`, `cancel-in-progress: false` |
 | Steps | **Set up cropshare**, **Create GitHub App token** (as in the `autofix` job), **Update hook revisions**: `cropshare autoupdate [--force] --sandbox <autoupdate-sandbox> --image <image> --app-slug <slug>`, with `--force` added for `workflow_dispatch` |
 
-See [autoupdate.md](autoupdate.md).
+The command itself also stops when the base branch's configuration has `ci.autoupdate: false`.
+See [autoupdate.md](autoupdate.md#turning-autoupdate-off).
 
 ### Outputs
 

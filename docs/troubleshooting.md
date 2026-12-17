@@ -112,14 +112,20 @@ posts `cropshare/pre-commit`. Check the `workflow` input if you set one. See
 ## The check on a fork pull request does not push the fix
 
 **Symptom.** On a pull request from a fork, the `cropshare / autofix` job of the check run
-succeeds without pushing. Its summary says "Not pushed: fixes for fork pull requests are pushed by
-the cropshare fix workflow once this check completes".
+succeeds without pushing. Its summary says "Not pushed: a fork's own pull_request run cannot push to
+the fork; fork fixes come from the cropshare fix workflow or the single-file template's fork job,
+where installed".
 
 **Cause.** In a fork's own `pull_request` run, GitHub gives the workflow a read-only token and no
 secrets, so the check run cannot push. When the fork check concludes `failure`, the **cropshare
 fix** workflow takes over: its `fork` job finds the open pull request for the fork's repository,
 branch and commit, and its `fork autofix` job runs `check.yml` again for that commit from your
 default branch, with write access and the push token.
+
+With the [single-file template](workflows.md#cropshare-singleyml-one-file), the `fork` job of the
+`pull_request_target` run does this instead, and the fork's `pull_request` run has only skipped
+jobs. With the [private variant](workflows.md#cropshare-single-privateyml-private-and-internal-repositories),
+fixes are not pushed to forks automatically; only a `cropshare autofix` comment does that.
 
 **Fix.** None needed. Look for the **cropshare fix** run started by the completed check. If it
 does not appear, see [Fork fixes, comment commands or autoupdate never run](#fork-fixes-comment-commands-or-autoupdate-never-run).
@@ -351,7 +357,8 @@ history of this pull request" comment.
 
 **Cause.** The comment is posted by the `notice` job of the fix workflow, not by the check job.
 With the [single-file template](workflows.md#cropshare-singleyml-one-file), that is its own
-`notice` job, which runs after `check` or `fork` failed. Either:
+`notice` job, which runs after `check` or `fork` failed (after `check` alone in the private
+variant). Either:
 
 - the fix workflow is not installed, not on the default branch, or its `workflows:` line does not
   match the check workflow's `name:`, so it never runs after the check;
@@ -379,8 +386,10 @@ a run for each. Same-repository pull requests are handled by the `check` job in 
 job of the other run is skipped.
 
 **Fix.** None needed: this is the trade-off of keeping everything in one file. The skipped run uses
-no runner time. If it bothers you, use the two-file setup instead. See
-[Workflows](workflows.md#cropshare-singleyml-one-file).
+no runner time. In a private or internal repository, use the
+[private variant](getting-started.md#private-or-internal-repository),
+`cropshare-single-private.yml`, which has no `pull_request_target` and starts one run per event.
+Otherwise use the two-file setup. See [Workflows](workflows.md#cropshare-singleyml-one-file).
 
 ## Fixes pushed twice, or two sets of checks
 
@@ -414,7 +423,10 @@ template's `fork` job uses that event. Private and internal repositories are not
   repositories with the two-file setup. See GitHub's
   [control workflow execution](https://docs.github.com/en/actions/how-tos/administer/control-workflow-execution) guide; or
 - switch to the two-file templates, which handle forks through `workflow_run` and are not affected
-  (see [Getting started](getting-started.md#2-copy-the-two-templates)).
+  (see [Getting started](getting-started.md#2-copy-the-two-templates)); or
+- for a private or internal repository (for example one whose organisation policy restricts
+  events), use the [private variant](getting-started.md#private-or-internal-repository),
+  `cropshare-single-private.yml`, which does not use `pull_request_target` at all.
 
 Removing `pull_request_target` from the single file does not help: a fork's `pull_request` run has a
 read-only token and cannot post `cropshare/pre-commit`, so branch protection would block fork pull

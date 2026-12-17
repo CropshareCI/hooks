@@ -110,7 +110,9 @@ written.
 
 **Prerequisites.** The single file uses `pull_request_target` for fork pull requests.
 
-- **Private and internal repositories:** nothing to do; it works as installed.
+- **Private and internal repositories:** nothing to do; it works as installed. The
+  [private variant](#private-or-internal-repository) below is simpler still, with one run per pull
+  request event.
 - **Public repositories:** GitHub blocks `pull_request_target` on public repositories by default
   ([GitHub's default policy](https://gh.io/securely-using-pull_request_target#default-policy-for-pull_request_target)).
   Before installing, a repository administrator or organisation owner must add an Actions policy
@@ -167,6 +169,33 @@ As with the fix workflow, `pull_request_target`, `issue_comment` and `schedule` 
 on the default branch, so fork fixes, comment commands and autoupdate start working once the file
 is merged. [examples/notebooks-single-file](../examples/notebooks-single-file/README.md) is a
 complete example, and [Workflows](workflows.md#cropshare-singleyml-one-file) has every detail.
+
+### Private or internal repository
+
+From the release after v2.2.0, a private or internal repository can use
+[`templates/cropshare-single-private.yml`](../templates/cropshare-single-private.yml) instead. It is
+the single file without `pull_request_target` and without the `fork` job. Until that release the
+file is only on `main`; afterwards, `v2` in the URL works too:
+
+```bash
+mkdir -p .github/workflows
+curl -fsSL -o .github/workflows/cropshare.yml \
+  https://raw.githubusercontent.com/cropshareci/hooks/main/templates/cropshare-single-private.yml
+```
+
+- Every pull request event starts one run, not two.
+- The `check` job takes every pull request, including any from forks; the `notice` job follows a
+  failed `check`; the `fix` job is unchanged.
+- No Actions policy is needed, because `pull_request_target` is not used.
+- Fork pull requests are rare in private repositories (the organisation must allow forking private
+  repositories). They are checked; their `cropshare/pre-commit` status is posted only when the
+  repository setting "Send write tokens to workflows from fork pull requests" is on, and fixes are
+  not pushed to forks automatically (a `cropshare autofix` comment still can, with a push token).
+
+If the repository ever becomes public or starts taking fork pull requests, switch to
+`cropshare-single.yml` or the two files.
+[examples/drop-in-private](../examples/drop-in-private/README.md) is the same workflow with its
+settings written in, needing no variables.
 
 ## 4. Check the organisation and repository settings
 

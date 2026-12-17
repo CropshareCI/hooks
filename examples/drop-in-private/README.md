@@ -13,7 +13,9 @@ and merge both to the default branch. No repository variables are needed.
 - Fork pull requests are rare in private repositories (they need the organisation to allow forking
   private repositories). When they happen they are checked; their `cropshare/pre-commit` status is
   only posted when the repository setting "Send write tokens to workflows from fork pull requests" is
-  on, and fixes are never pushed to forks.
+  on. Fixes are not pushed to forks automatically; a maintainer can still comment
+  `cropshare autofix`, which re-runs the check from the `fix` job and pushes to the fork when a push
+  token is set and the fork allows edits from maintainers.
 - GitHub's default block on `pull_request_target` does not matter here, because the event is not
   used.
 

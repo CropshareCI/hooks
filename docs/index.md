@@ -42,7 +42,7 @@ artifact-based autofix of version 1, so v1 templates must be replaced (see
 - [README](../README.md): the project overview and quick start.
 - [CHANGELOG](../CHANGELOG.md): release notes.
 - [templates/](../templates/): the workflow files you copy into your repository: two, or the
-  single-file alternative.
+  single-file alternative and its private-repository variant.
 - [examples/basic](../examples/basic/.pre-commit-config.yaml): a configuration listing every `ci:` key with its default.
 - [examples/notebooks](../examples/notebooks/README.md): a ready-to-copy notebook setup using `history_rewrite`.
 - [examples/notebooks-single-file](../examples/notebooks-single-file/README.md): the same notebook

@@ -32,27 +32,32 @@ activity. Re-enable the workflow from the Actions tab if that happens.
 
 ### Running it now
 
-Running the **cropshare fix** workflow by hand (`workflow_dispatch`) runs only the autoupdate job,
-and always forces an update regardless of the schedule:
+Running the **cropshare fix** workflow by hand (`workflow_dispatch`) runs the autoupdate job (and
+the [record clean-up](history-rewrite.md#in-the-fix-workflow) job), and forces an update
+regardless of the schedule, unless autoupdate is [turned off](#turning-autoupdate-off):
 
 ```bash
 gh workflow run cropshare-fix.yml
 ```
 
-Or use Actions, cropshare fix, Run workflow.
+Or use Actions, cropshare fix, Run workflow. With the
+[single-file template](getting-started.md#option-b-one-file), run the **cropshare** workflow with
+task `autoupdate` instead.
 
 ## What a run does
 
 1. Reads `.pre-commit-config.yaml` from the default branch. If `autoupdate_branch` is set, reads it
    again from that branch, which becomes the base branch.
-2. Checks the schedule (skipped for manual runs).
-3. Clones the base branch and runs `pre-commit autoupdate`, which clones the hook repositories but
+2. If that configuration has `autoupdate: false`, stops with the notice "autoupdate is turned off
+   (ci.autoupdate: false)", even for a manual run.
+3. Checks the schedule (skipped for manual runs).
+4. Clones the base branch and runs `pre-commit autoupdate`, which clones the hook repositories but
    runs none of their code. It is allowed 900 seconds. The `autoupdate-sandbox: docker` input runs
    it in a container instead; see [Workflows](workflows.md).
-4. If nothing changed, closes any open update pull request with the comment "Every hook is up to
+5. If nothing changed, closes any open update pull request with the comment "Every hook is up to
    date on the base branch, so this update is no longer needed. Closing." and deletes the update
    branch.
-5. If revisions changed, commits them, force-pushes the branch `cropshare-update-config`, and opens
+6. If revisions changed, commits them, force-pushes the branch `cropshare-update-config`, and opens
    the update pull request, or updates the title and body of the one already open.
 
 If `pre-commit autoupdate` fails but managed to update some repositories, the job logs a warning
@@ -84,6 +89,26 @@ updates:
 ```
 
 `local` and `meta` repositories are not listed.
+
+## Turning autoupdate off
+
+From the release after v2.2.0, autoupdate can be turned off, for example when Renovate or
+Dependabot already updates hook revisions. There are two ways:
+
+| Where | Setting | Effect |
+| --- | --- | --- |
+| `.pre-commit-config.yaml` on the default branch (or on `autoupdate_branch`) | `ci: autoupdate: false` | The job still starts on the schedule and on manual runs, but stops at once with the notice "autoupdate is turned off (ci.autoupdate: false)". Nothing is cloned, pushed or opened, and `workflow_dispatch` does not override it. See [Configuration](configuration.md#autoupdate). |
+| The fix workflow's `with:` (in `cropshare-fix.yml`, or in the `fix` job of the single file) | `autoupdate: false` | The `autoupdate` job is skipped entirely. See [Workflows](workflows.md#fixyml). |
+
+Neither affects the rest of the fix workflow. The weekly schedule keeps running, because it also
+starts the `prune records` job that deletes expired
+[history rewrite records](history-rewrite.md#in-the-fix-workflow), and comment commands work as
+before. An open update pull request from earlier runs is left as it is; close it and delete the
+`cropshare-update-config` branch by hand if you no longer want it.
+
+The pinned versions in the examples reference v2.2.0, which has neither the key nor the input. Use
+`@v2` or a later release before relying on them: on v2.2.0, `ci.autoupdate` is ignored, and
+`fix.yml` rejects `autoupdate` as an unknown input.
 
 ## Tokens and CI on the update pull request
 

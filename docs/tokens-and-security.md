@@ -38,6 +38,9 @@ hooks job (see [Fork code in fix-workflow re-runs](#fork-code-in-fix-workflow-re
 **The single-file template** calls the same two reusable workflows, so the same jobs and the same
 split apply. Its `fork` job uses `pull_request_target`; see
 [`pull_request_target` in the single-file template](#pull_request_target-in-the-single-file-template).
+The private variant, `cropshare-single-private.yml`, has no privileged pull request run at all: no
+`pull_request_target` and no `workflow_run`, so fork code only runs in the fork's own read-only
+`pull_request` run or after a `cropshare autofix` comment.
 
 **Autoupdate** runs `pre-commit autoupdate` on the configuration of the base branch (trusted
 content). It clones the hook repositories to read their tags and manifests but runs none of their
@@ -190,7 +193,7 @@ requests get no `cropshare/pre-commit` status.
 
 | Step | Where | What happens |
 | --- | --- | --- |
-| 1 | The fork's own `pull_request` run | Read-only token, no secrets, no configuration variables. The hooks job runs as usual. The autofix job cannot post the status (a warning) and says that fixes come from the fix workflow. |
+| 1 | The fork's own `pull_request` run | Read-only token, no secrets, no configuration variables. The hooks job runs as usual. The autofix job cannot post the status (a warning) and declines to push with "a fork's own pull_request run cannot push to the fork; fork fixes come from the cropshare fix workflow or the single-file template's fork job, where installed". |
 | 2 | Fix workflow, job `fork` | Starts when the fork check concludes `success` or `failure`. After `success`, `cropshare fork` posts `cropshare/pre-commit` `success` on the fork's head commit and stops. After `failure`, it finds the open pull request whose head repository, branch and commit match the run. |
 | 3 | Fix workflow, job `fork autofix` | Only after `failure`. Calls `check.yml` again for that commit with `pr`, `head-sha`, `base-sha` and `retrigger: always`. Its hooks job is read-only, references no secrets and uses no hook cache. Its autofix job posts `cropshare/pre-commit` on the fork's commit and pushes the fix to the fork with the push token. |
 
@@ -203,10 +206,10 @@ requests get no `cropshare/pre-commit` status.
   passes, step 2 posts `success` on the fix commit.
 - With the [single-file template](workflows.md#cropshare-singleyml-one-file), steps 1 to 3 are
   one `pull_request_target` run: its `fork` job checks the fork's commit and pushes the fix, with
-  the same isolation as step 3. The fix workflow's `fork` job is not used, so after a passing check the
-  status comes from that run's `autofix` job. With the variable `CROPSHARE_FORK_AUTOFIX` set to
-  `false`, the run passes `push-fixes: false`: fork pull requests are still checked and get the
-  status, but nothing is pushed. The fork's code still runs (read-only) in that
+  the same isolation as step 3. The fix workflow's `fork` job is not used, so after a passing
+  check the status comes from that run's `autofix` job. With the variable `CROPSHARE_FORK_AUTOFIX`
+  set to `false`, the run passes `push-fixes: false`: fork pull requests are still checked and get
+  the status, but nothing is pushed. The fork's code still runs (read-only) in that
   `pull_request_target` run; to avoid such runs entirely, use the two-file setup with
   `fork-autofix: false`.
 - Set `fork-autofix: false` in `cropshare-fix.yml` to turn steps 2 and 3 off. Fork pull requests
@@ -289,10 +292,10 @@ removes unreachable objects. Treat anything sensitive that was pushed in a pull 
 **GitHub's default policy.** GitHub blocks `pull_request_target` on public repositories by default
 ([default policy](https://gh.io/securely-using-pull_request_target#default-policy-for-pull_request_target)).
 The run fails at startup with "GitHub restricts `pull_request_target` on public repositories by
-default". Private and internal repositories are not affected. A public repository that wants the single-file template needs an
-Actions policy that allows the event (see
-[Getting started](getting-started.md#option-b-one-file)); otherwise use the two-file templates,
-which handle forks through `workflow_run` and never use `pull_request_target`.
+default". Private and internal repositories are not affected. A public repository that wants the
+single-file template needs an Actions policy that allows the event (see [Getting
+started](getting-started.md#option-b-one-file)); otherwise use the two-file templates, which handle
+forks through `workflow_run` and never use `pull_request_target`.
 
 **Why Cropshare uses it only for the isolated fork job.** A fork's own `pull_request` run has a
 read-only token and no secrets, so it can neither post `cropshare/pre-commit` nor push a fix. One of
