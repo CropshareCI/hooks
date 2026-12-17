@@ -74,3 +74,11 @@ before committing as well, install the hook locally with `pre-commit install`.
 
 More detail, including the limits (linear history only, at most 250 commits, GPG signatures are not
 kept), is in [docs/history-rewrite.md](../../docs/history-rewrite.md).
+
+## Version
+
+The workflow references `cropshareci/hooks` at commit `cc9f70b1ec15b40e91a52c19917ca3f9ec13ebe3`, the
+[v2.2.0](https://github.com/CropshareCI/hooks/releases/tag/v2.2.0) release, so a copy always
+runs exactly that code. Dependabot bumps the pin in this repository when a new release comes out;
+in your own repository, either let Dependabot do the same or replace the commit with `v2` to follow
+the latest 2.x release.

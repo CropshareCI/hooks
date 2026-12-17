@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import json
+import re
 from pathlib import Path
 
 import pytest
@@ -8,6 +9,12 @@ import pytest
 from cropshare import config
 
 ROOT = Path(__file__).resolve().parent.parent
+PINNED = re.compile(r"(cropshareci/hooks/\.github/workflows/[a-z]+\.yml)@([0-9a-f]{40})\b")
+REFERENCE = re.compile(r"cropshareci/hooks/[^\s@]+@(\S+)")
+
+
+def unpinned(text: str) -> str:
+    return PINNED.sub(lambda m: f"{m.group(1)}@v2", text)
 EXAMPLES = sorted(p.parent for p in (ROOT / "examples").glob("*/.pre-commit-config.yaml"))
 
 
@@ -25,7 +32,7 @@ def test_notebook_example_rewrites_notebooks():
 @pytest.mark.parametrize("name", ["cropshare.yml", "cropshare-fix.yml"])
 def test_notebook_example_workflows_match_templates(name):
     example = ROOT / "examples" / "notebooks" / ".github" / "workflows" / name
-    assert example.read_text() == (ROOT / "templates" / name).read_text()
+    assert unpinned(example.read_text()) == (ROOT / "templates" / name).read_text()
 
 
 def test_notebook_example_is_stored_without_outputs():
@@ -37,7 +44,7 @@ def test_notebook_example_is_stored_without_outputs():
 
 def test_single_file_example_matches_the_template():
     example = ROOT / "examples" / "notebooks-single-file" / ".github" / "workflows" / "cropshare.yml"
-    assert example.read_text() == (ROOT / "templates" / "cropshare-single.yml").read_text()
+    assert unpinned(example.read_text()) == (ROOT / "templates" / "cropshare-single.yml").read_text()
 
 
 def test_single_file_example_shares_the_notebook_setup():
@@ -68,6 +75,14 @@ def test_drop_in_example_has_the_same_jobs_as_the_single_file_template():
     assert drop_in[True] == single[True]
     assert drop_in["permissions"] == single["permissions"]
     for name, job in single["jobs"].items():
-        assert drop_in["jobs"][name]["uses"] == job["uses"]
+        assert unpinned(drop_in["jobs"][name]["uses"]) == job["uses"]
         assert drop_in["jobs"][name].get("needs") == job.get("needs")
         assert " ".join(drop_in["jobs"][name]["if"].split()) == " ".join(job["if"].split())
+
+
+@pytest.mark.parametrize("workflow", sorted((ROOT / "examples").glob("*/.github/workflows/*.yml")), ids=lambda p: f"{p.parts[-4]}/{p.name}")
+def test_example_workflows_are_pinned_to_one_commit(workflow):
+    references = REFERENCE.findall(workflow.read_text())
+    assert references
+    assert all(re.fullmatch(r"[0-9a-f]{40}", ref) for ref in references)
+    assert len(set(references)) == 1

@@ -4,6 +4,9 @@ updates:
     directories:
       - /
       - /actions/setup
+      - /examples/notebooks
+      - /examples/notebooks-single-file
+      - /examples/drop-in
     schedule:
       interval: weekly
     groups:

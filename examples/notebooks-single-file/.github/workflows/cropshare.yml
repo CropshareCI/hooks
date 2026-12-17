@@ -38,7 +38,7 @@ jobs:
     concurrency:
       group: cropshare-check-${{ github.event.pull_request.number || github.ref }}
       cancel-in-progress: true
-    uses: cropshareci/hooks/.github/workflows/check.yml@v2
+    uses: cropshareci/hooks/.github/workflows/check.yml@cc9f70b1ec15b40e91a52c19917ca3f9ec13ebe3
     with:
       runs-on: ${{ vars.CROPSHARE_RUNS_ON || '"ubuntu-latest"' }}
       runner-group: ${{ vars.CROPSHARE_RUNNER_GROUP }}
@@ -62,7 +62,7 @@ jobs:
     concurrency:
       group: cropshare-fork-${{ github.event.pull_request.number }}
       cancel-in-progress: true
-    uses: cropshareci/hooks/.github/workflows/check.yml@v2
+    uses: cropshareci/hooks/.github/workflows/check.yml@cc9f70b1ec15b40e91a52c19917ca3f9ec13ebe3
     with:
       runs-on: ${{ vars.CROPSHARE_RUNS_ON || '"ubuntu-latest"' }}
       runner-group: ${{ vars.CROPSHARE_RUNNER_GROUP }}
@@ -86,7 +86,7 @@ jobs:
       always() &&
       (github.event_name == 'pull_request' || github.event_name == 'pull_request_target') &&
       (needs.check.result == 'failure' || needs.fork.result == 'failure')
-    uses: cropshareci/hooks/.github/workflows/fix.yml@v2
+    uses: cropshareci/hooks/.github/workflows/fix.yml@cc9f70b1ec15b40e91a52c19917ca3f9ec13ebe3
     with:
       fix-runs-on: ${{ vars.CROPSHARE_FIX_RUNS_ON || vars.CROPSHARE_RUNS_ON || '"ubuntu-latest"' }}
       fix-runner-group: ${{ vars.CROPSHARE_FIX_RUNNER_GROUP || (vars.CROPSHARE_FIX_RUNS_ON == '' && vars.CROPSHARE_RUNNER_GROUP || '') }}
@@ -98,7 +98,7 @@ jobs:
       github.event_name == 'issue_comment' ||
       github.event_name == 'schedule' ||
       (github.event_name == 'workflow_dispatch' && inputs.task == 'autoupdate')
-    uses: cropshareci/hooks/.github/workflows/fix.yml@v2
+    uses: cropshareci/hooks/.github/workflows/fix.yml@cc9f70b1ec15b40e91a52c19917ca3f9ec13ebe3
     with:
       runs-on: ${{ vars.CROPSHARE_RUNS_ON || '"ubuntu-latest"' }}
       runner-group: ${{ vars.CROPSHARE_RUNNER_GROUP }}
