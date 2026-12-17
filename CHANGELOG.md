@@ -19,6 +19,8 @@ Releases are published as immutable GitHub releases: a `vX.Y.Z` tag never moves.
   never start autoupdate or record pruning.
 - [`examples/notebooks-single-file/`](examples/notebooks-single-file/README.md): the notebook example
   with one workflow file.
+- [`examples/drop-in/`](examples/drop-in/README.md): the single file with every setting written into
+  it, shared between jobs through YAML anchors, so no repository variables are needed.
 
 The two-file templates are unchanged and keep working.
 

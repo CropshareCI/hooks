@@ -44,3 +44,30 @@ def test_single_file_example_shares_the_notebook_setup():
     for name in (config.CONFIG_FILE, "analysis.ipynb"):
         single = ROOT / "examples" / "notebooks-single-file" / name
         assert single.read_text() == (ROOT / "examples" / "notebooks" / name).read_text()
+
+
+def test_drop_in_example_needs_no_variables():
+    import yaml
+
+    path = ROOT / "examples" / "drop-in" / ".github" / "workflows" / "cropshare.yml"
+    text = path.read_text()
+    assert "vars." not in text
+    workflow = yaml.safe_load(text)
+    check = workflow["jobs"]["check"]["with"]
+    for job in ("fork", "fix"):
+        shared = {k: v for k, v in workflow["jobs"][job]["with"].items() if k in check and k != "retrigger"}
+        assert shared == {k: check[k] for k in shared}
+    assert workflow["jobs"]["fork"]["with"]["push-fixes"] is True
+
+
+def test_drop_in_example_has_the_same_jobs_as_the_single_file_template():
+    import yaml
+
+    drop_in = yaml.safe_load((ROOT / "examples" / "drop-in" / ".github" / "workflows" / "cropshare.yml").read_text())
+    single = yaml.safe_load((ROOT / "templates" / "cropshare-single.yml").read_text())
+    assert drop_in[True] == single[True]
+    assert drop_in["permissions"] == single["permissions"]
+    for name, job in single["jobs"].items():
+        assert drop_in["jobs"][name]["uses"] == job["uses"]
+        assert drop_in["jobs"][name].get("needs") == job.get("needs")
+        assert " ".join(drop_in["jobs"][name]["if"].split()) == " ".join(job["if"].split())

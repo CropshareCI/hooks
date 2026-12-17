@@ -1,0 +1,21 @@
+ci:
+  autofix_commit_msg: |
+    [cropshare] auto fixes from pre-commit hooks
+
+    for more information, see https://github.com/cropshareci/hooks
+  autofix_prs: true
+  autoupdate_branch: ''
+  autoupdate_commit_msg: '[cropshare] pre-commit autoupdate'
+  autoupdate_schedule: weekly
+  skip: []
+  submodules: false
+  history_rewrite: []
+
+repos:
+  - repo: https://github.com/pre-commit/pre-commit-hooks
+    rev: v6.0.0
+    hooks:
+      - id: trailing-whitespace
+      - id: end-of-file-fixer
+      - id: check-yaml
+      - id: check-added-large-files
