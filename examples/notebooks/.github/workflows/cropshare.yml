@@ -17,7 +17,7 @@ concurrency:
 
 jobs:
   cropshare:
-    uses: cropshareci/hooks/.github/workflows/check.yml@cc9f70b1ec15b40e91a52c19917ca3f9ec13ebe3
+    uses: cropshareci/hooks/.github/workflows/check.yml@6731cced98f8865ec46ba0bf3b8a224e4d235335
     with:
       runs-on: ${{ vars.CROPSHARE_RUNS_ON || '"ubuntu-latest"' }}
       runner-group: ${{ vars.CROPSHARE_RUNNER_GROUP }}

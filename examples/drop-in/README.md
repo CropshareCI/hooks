@@ -31,7 +31,8 @@ job follows.
 | Time to run the hooks | `run-timeout: &run-timeout 900` | seconds |
 | How fixes to same-repository pull requests are pushed | `retrigger: &retrigger never` | `always` (push with the token below so CI runs again) |
 | Push fixes to fork pull requests | `push-fixes: true` in the `fork` job | `false` (still check forks and post their status) |
-| Autoupdate pull requests | on | set `autoupdate: false` under `ci:` in `.pre-commit-config.yaml` when Renovate or Dependabot updates your hook revisions (needs v2.3.0) |
+| Autoupdate pull requests | `autoupdate: true` in the `fix` job | `false` when Renovate or Dependabot updates your hook revisions: scheduled runs stop, manual runs still update (or set `autoupdate: false` under `ci:` in `.pre-commit-config.yaml`) |
+| Fix a pull request now | Actions → cropshare → Run workflow, task `autofix`, `pull-request` number | the same as commenting `cropshare autofix` |
 | Weekly autoupdate time | `cron: '17 6 * * 1'` | any cron expression, in UTC (it also runs the clean-up of old history rewrite records) |
 | Branches checked on push | `branches: [main, master]` | your default branch |
 
@@ -53,8 +54,8 @@ See [tokens and security](../../docs/tokens-and-security.md).
 
 ## Version
 
-The workflow references `cropshareci/hooks` at commit `cc9f70b1ec15b40e91a52c19917ca3f9ec13ebe3`, the
-[v2.2.0](https://github.com/CropshareCI/hooks/releases/tag/v2.2.0) release, so a copy always
+The workflow references `cropshareci/hooks` at commit `6731cced98f8865ec46ba0bf3b8a224e4d235335`, the
+[v2.3.0](https://github.com/CropshareCI/hooks/releases/tag/v2.3.0) release, so a copy always
 runs exactly that code. Dependabot bumps the pin in this repository when a new release comes out;
 in your own repository, either let Dependabot do the same or replace the commit with `v2` to follow
 the latest 2.x release.

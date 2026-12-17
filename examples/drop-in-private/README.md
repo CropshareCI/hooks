@@ -29,6 +29,6 @@ is set once in the `check` job (`&name`) and reused by the other jobs (`*name`).
 
 ## Version
 
-The workflow references `cropshareci/hooks` at commit `cc9f70b1ec15b40e91a52c19917ca3f9ec13ebe3`, the
-[v2.2.0](https://github.com/CropshareCI/hooks/releases/tag/v2.2.0) release. Replace the commit with
+The workflow references `cropshareci/hooks` at commit `6731cced98f8865ec46ba0bf3b8a224e4d235335`, the
+[v2.3.0](https://github.com/CropshareCI/hooks/releases/tag/v2.3.0) release. Replace the commit with
 `v2` to follow the latest 2.x release.
