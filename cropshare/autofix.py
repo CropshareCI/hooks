@@ -286,7 +286,10 @@ def push_target(
         return "the pull request has no head branch"
     if full_name.lower() != repo.lower():
         if not allow_fork:
-            return "fixes for fork pull requests are pushed by the cropshare fix workflow once this check completes"
+            return (
+                "a fork's own pull_request run cannot push to the fork; fork fixes come from the cropshare fix "
+                "workflow or the single-file template's fork job, where installed"
+            )
         if not pull.get("maintainer_can_modify"):
             return f"{full_name} does not allow edits from maintainers, so fixes cannot be pushed"
         if not push_token:

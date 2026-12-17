@@ -86,3 +86,32 @@ def test_example_workflows_are_pinned_to_one_commit(workflow):
     assert references
     assert all(re.fullmatch(r"[0-9a-f]{40}", ref) for ref in references)
     assert len(set(references)) == 1
+
+
+def load_workflow(path):
+    import yaml
+
+    return yaml.safe_load(path.read_text())
+
+
+@pytest.mark.parametrize(
+    ("private", "public"),
+    [
+        (ROOT / "templates" / "cropshare-single-private.yml", ROOT / "templates" / "cropshare-single.yml"),
+        (
+            ROOT / "examples" / "drop-in-private" / ".github" / "workflows" / "cropshare.yml",
+            ROOT / "examples" / "drop-in" / ".github" / "workflows" / "cropshare.yml",
+        ),
+    ],
+    ids=["template", "drop-in"],
+)
+def test_private_variant_drops_only_pull_request_target(private, public):
+    private_workflow = load_workflow(private)
+    public_workflow = load_workflow(public)
+    assert "pull_request_target" not in private_workflow[True]
+    assert {k: v for k, v in public_workflow[True].items() if k != "pull_request_target"} == private_workflow[True]
+    assert set(public_workflow["jobs"]) - set(private_workflow["jobs"]) == {"fork"}
+    assert private_workflow["jobs"]["notice"]["needs"] == ["check"]
+    assert "pull_request_target" not in private.read_text()
+    for name in ("check", "fix"):
+        assert private_workflow["jobs"][name]["with"] == public_workflow["jobs"][name]["with"]

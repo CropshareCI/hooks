@@ -1,0 +1,92 @@
+name: cropshare
+
+on:
+  pull_request:
+  push:
+    branches: [main, master]
+  issue_comment:
+    types: [created]
+  schedule:
+    - cron: '17 6 * * 1'
+  workflow_dispatch:
+    inputs:
+      task:
+        description: What to run
+        type: choice
+        options: [check, autoupdate]
+        default: check
+
+permissions:
+  contents: write
+  statuses: write
+  actions: write
+  pull-requests: write
+  issues: write
+
+jobs:
+  check:
+    if: >-
+      github.event_name == 'pull_request' ||
+      github.event_name == 'push' ||
+      (github.event_name == 'workflow_dispatch' && inputs.task == 'check')
+    permissions:
+      contents: write
+      statuses: write
+      pull-requests: read
+    concurrency:
+      group: cropshare-check-${{ github.event.pull_request.number || github.ref }}
+      cancel-in-progress: true
+    uses: cropshareci/hooks/.github/workflows/check.yml@cc9f70b1ec15b40e91a52c19917ca3f9ec13ebe3
+    with:
+      runs-on: &runs-on '"ubuntu-latest"'
+      runner-group: &runner-group ''
+      runner-labels: &runner-labels ''
+      fix-runs-on: &fix-runs-on '"ubuntu-latest"'
+      fix-runner-group: &fix-runner-group ''
+      fix-runner-labels: &fix-runner-labels ''
+      image: &image ghcr.io/pre-commit-ci/runner-image:latest-full
+      sandbox: &sandbox none
+      sandbox-image: &sandbox-image ghcr.io/pre-commit-ci/runner-image:latest-full
+      install-timeout: &install-timeout 900
+      run-timeout: &run-timeout 900
+      retrigger: &retrigger never
+    secrets: &secrets
+      push-token: ${{ secrets.CROPSHARE_PUSH_TOKEN }}
+      app-client-id: ${{ secrets.CROPSHARE_APP_CLIENT_ID }}
+      app-private-key: ${{ secrets.CROPSHARE_APP_PRIVATE_KEY }}
+
+  notice:
+    needs: [check]
+    if: >-
+      always() &&
+      github.event_name == 'pull_request' &&
+      needs.check.result == 'failure'
+    uses: cropshareci/hooks/.github/workflows/fix.yml@cc9f70b1ec15b40e91a52c19917ca3f9ec13ebe3
+    with:
+      fix-runs-on: *fix-runs-on
+      fix-runner-group: *fix-runner-group
+      fix-runner-labels: *fix-runner-labels
+      notice-pr: ${{ github.event.pull_request.number || 0 }}
+
+  fix:
+    if: >-
+      github.event_name == 'issue_comment' ||
+      github.event_name == 'schedule' ||
+      (github.event_name == 'workflow_dispatch' && inputs.task == 'autoupdate')
+    uses: cropshareci/hooks/.github/workflows/fix.yml@cc9f70b1ec15b40e91a52c19917ca3f9ec13ebe3
+    with:
+      runs-on: *runs-on
+      runner-group: *runner-group
+      runner-labels: *runner-labels
+      fix-runs-on: *fix-runs-on
+      fix-runner-group: *fix-runner-group
+      fix-runner-labels: *fix-runner-labels
+      check-image: *image
+      sandbox: *sandbox
+      sandbox-image: *sandbox-image
+      install-timeout: *install-timeout
+      run-timeout: *run-timeout
+      retrigger: *retrigger
+      autoupdate-sandbox: none
+      image: *image
+    secrets: *secrets

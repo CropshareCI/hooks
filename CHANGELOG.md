@@ -8,6 +8,9 @@ Releases are published as immutable GitHub releases: a `vX.Y.Z` tag never moves.
 - Autoupdate can be turned off: `ci.autoupdate: false` in `.pre-commit-config.yaml` (it then never
   runs, not even from a manual dispatch), or the `fix.yml` input `autoupdate: false` to skip the job
   entirely. Useful when Renovate or Dependabot updates hook revisions. Record clean-up keeps running.
+- [`templates/cropshare-single-private.yml`](templates/cropshare-single-private.yml) and
+  [`examples/drop-in-private/`](examples/drop-in-private/README.md): the single file without
+  `pull_request_target`, for private and internal repositories. One run per pull request event.
 
 ## 2.2.0 (2026-12-17)
 

@@ -1,0 +1,81 @@
+name: cropshare
+
+on:
+  pull_request:
+  push:
+    branches: [main, master]
+  issue_comment:
+    types: [created]
+  schedule:
+    - cron: '17 6 * * 1'
+  workflow_dispatch:
+    inputs:
+      task:
+        description: What to run
+        type: choice
+        options: [check, autoupdate]
+        default: check
+
+permissions:
+  contents: write
+  statuses: write
+  actions: write
+  pull-requests: write
+  issues: write
+
+jobs:
+  check:
+    if: >-
+      github.event_name == 'pull_request' ||
+      github.event_name == 'push' ||
+      (github.event_name == 'workflow_dispatch' && inputs.task == 'check')
+    permissions:
+      contents: write
+      statuses: write
+      pull-requests: read
+    concurrency:
+      group: cropshare-check-${{ github.event.pull_request.number || github.ref }}
+      cancel-in-progress: true
+    uses: cropshareci/hooks/.github/workflows/check.yml@v2
+    with:
+      runs-on: ${{ vars.CROPSHARE_RUNS_ON || '"ubuntu-latest"' }}
+      runner-group: ${{ vars.CROPSHARE_RUNNER_GROUP }}
+      runner-labels: ${{ vars.CROPSHARE_RUNNER_LABELS }}
+      fix-runs-on: ${{ vars.CROPSHARE_FIX_RUNS_ON || vars.CROPSHARE_RUNS_ON || '"ubuntu-latest"' }}
+      fix-runner-group: ${{ vars.CROPSHARE_FIX_RUNNER_GROUP || (vars.CROPSHARE_FIX_RUNS_ON == '' && vars.CROPSHARE_RUNNER_GROUP || '') }}
+      fix-runner-labels: ${{ vars.CROPSHARE_FIX_RUNNER_LABELS || (vars.CROPSHARE_FIX_RUNS_ON == '' && vars.CROPSHARE_RUNNER_LABELS || '') }}
+    secrets:
+      push-token: ${{ secrets.CROPSHARE_PUSH_TOKEN }}
+      app-client-id: ${{ secrets.CROPSHARE_APP_CLIENT_ID }}
+      app-private-key: ${{ secrets.CROPSHARE_APP_PRIVATE_KEY }}
+
+  notice:
+    needs: [check]
+    if: >-
+      always() &&
+      github.event_name == 'pull_request' &&
+      needs.check.result == 'failure'
+    uses: cropshareci/hooks/.github/workflows/fix.yml@v2
+    with:
+      fix-runs-on: ${{ vars.CROPSHARE_FIX_RUNS_ON || vars.CROPSHARE_RUNS_ON || '"ubuntu-latest"' }}
+      fix-runner-group: ${{ vars.CROPSHARE_FIX_RUNNER_GROUP || (vars.CROPSHARE_FIX_RUNS_ON == '' && vars.CROPSHARE_RUNNER_GROUP || '') }}
+      fix-runner-labels: ${{ vars.CROPSHARE_FIX_RUNNER_LABELS || (vars.CROPSHARE_FIX_RUNS_ON == '' && vars.CROPSHARE_RUNNER_LABELS || '') }}
+      notice-pr: ${{ github.event.pull_request.number || 0 }}
+
+  fix:
+    if: >-
+      github.event_name == 'issue_comment' ||
+      github.event_name == 'schedule' ||
+      (github.event_name == 'workflow_dispatch' && inputs.task == 'autoupdate')
+    uses: cropshareci/hooks/.github/workflows/fix.yml@v2
+    with:
+      runs-on: ${{ vars.CROPSHARE_RUNS_ON || '"ubuntu-latest"' }}
+      runner-group: ${{ vars.CROPSHARE_RUNNER_GROUP }}
+      runner-labels: ${{ vars.CROPSHARE_RUNNER_LABELS }}
+      fix-runs-on: ${{ vars.CROPSHARE_FIX_RUNS_ON || vars.CROPSHARE_RUNS_ON || '"ubuntu-latest"' }}
+      fix-runner-group: ${{ vars.CROPSHARE_FIX_RUNNER_GROUP || (vars.CROPSHARE_FIX_RUNS_ON == '' && vars.CROPSHARE_RUNNER_GROUP || '') }}
+      fix-runner-labels: ${{ vars.CROPSHARE_FIX_RUNNER_LABELS || (vars.CROPSHARE_FIX_RUNS_ON == '' && vars.CROPSHARE_RUNNER_LABELS || '') }}
+    secrets:
+      push-token: ${{ secrets.CROPSHARE_PUSH_TOKEN }}
+      app-client-id: ${{ secrets.CROPSHARE_APP_CLIENT_ID }}
+      app-private-key: ${{ secrets.CROPSHARE_APP_PRIVATE_KEY }}
