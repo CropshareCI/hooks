@@ -398,3 +398,16 @@ def test_main_reports_missing_config(site):
     assert site.run() == 1
 
     assert "not found on branch 'main'" in site.summary.read_text()
+
+
+@pytest.mark.parametrize("extra", [[], ["--force"]])
+def test_main_does_nothing_when_turned_off(site, hook_repo, capsys, extra):
+    site.publish_config(consumer_config(hook_repo, "v1", "ci:\n  autoupdate: false\n"))
+    site.open_update_pr()
+
+    assert site.run(*extra) == 0
+
+    assert "::notice::autoupdate is turned off" in capsys.readouterr().out
+    assert {c.method for c in site.fake.calls} == {"GET"}
+    assert not site.branch_exists(config.UPDATE_BRANCH) or site.fake.pulls[0]["state"] == "open"
+    assert site.read_outputs() == {"updated": "false", "pr": ""}

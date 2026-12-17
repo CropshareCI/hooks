@@ -67,6 +67,10 @@ on:
         description: Passed to the check when a cropshare autofix comment re-runs it.
         type: string
         default: never
+      autoupdate:
+        description: Run the scheduled and manual autoupdate. false skips the job entirely, for repositories whose hook revisions are updated by Renovate or Dependabot; ci.autoupdate false in .pre-commit-config.yaml does the same per repository.
+        type: boolean
+        default: true
       autoupdate-sandbox:
         description: none or docker; where pre-commit autoupdate runs.
         type: string
@@ -257,7 +261,7 @@ jobs:
 
   autoupdate:
     name: autoupdate
-    if: inputs.notice-pr == 0 && (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch')
+    if: inputs.autoupdate && inputs.notice-pr == 0 && (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch')
     runs-on: ${{ inputs.fix-runner-group != '' && fromJSON(inputs.fix-runner-labels != '' && format('{{"group":{0},"labels":{1}}}', toJSON(inputs.fix-runner-group), startsWith(inputs.fix-runner-labels, '[') && inputs.fix-runner-labels || toJSON(inputs.fix-runner-labels)) || format('{{"group":{0}}}', toJSON(inputs.fix-runner-group))) || fromJSON(inputs.fix-runs-on) }}
     permissions:
       contents: write

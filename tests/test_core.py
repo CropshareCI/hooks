@@ -46,6 +46,7 @@ ci:
   history_rewrite_notice: false
   changed_files_only: true
   history_rewrite_record_days: 7
+  autoupdate: false
 """
     )
     assert ci == config.CIConfig(
@@ -60,6 +61,7 @@ ci:
         history_rewrite_notice=False,
         changed_files_only=True,
         history_rewrite_record_days=7,
+        autoupdate=False,
     )
     assert ci.skip_env == "tidy"
 
@@ -90,6 +92,7 @@ def test_history_rewrite_matching(path, expected):
         ("ci: {changed_files_only: 1}", "changed_files_only"),
         ("ci: {history_rewrite_record_days: -1}", "history_rewrite_record_days"),
         ("ci: {history_rewrite_record_days: true}", "history_rewrite_record_days"),
+        ("ci: {autoupdate: never}", "ci.autoupdate must be true or false"),
         ("ci: {autofix_commit_msg: ''}", "string cannot be empty"),
     ],
 )

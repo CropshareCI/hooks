@@ -41,6 +41,7 @@ class CIConfig:
     history_rewrite_notice: bool = True
     changed_files_only: bool = False
     history_rewrite_record_days: int = 30
+    autoupdate: bool = True
 
     def rewrites(self, path: str) -> bool:
         name = path.rsplit("/", 1)[-1]
@@ -79,6 +80,9 @@ def parse_text(text: str, filename: str = CONFIG_FILE) -> tuple[CIConfig, dict[s
     record_days = user_ci.get("history_rewrite_record_days", 30)
     if isinstance(record_days, bool) or not isinstance(record_days, int) or record_days < 0:
         raise ConfigError(f"{filename}: ci.history_rewrite_record_days must be a whole number of days, 0 or more")
+    autoupdate_enabled = user_ci.get("autoupdate", True)
+    if not isinstance(autoupdate_enabled, bool):
+        raise ConfigError(f"{filename}: ci.autoupdate must be true or false")
     branch = ci["autoupdate_branch"]
     if branch == UPDATE_BRANCH:
         raise ConfigError(f"{filename}: ci.autoupdate_branch cannot be {UPDATE_BRANCH!r}")
@@ -98,6 +102,7 @@ def parse_text(text: str, filename: str = CONFIG_FILE) -> tuple[CIConfig, dict[s
         history_rewrite_notice=history_rewrite_notice,
         changed_files_only=changed_files_only,
         history_rewrite_record_days=record_days,
+        autoupdate=autoupdate_enabled,
     )
     return config, raw
 
