@@ -1,6 +1,6 @@
 [project]
 name = "cropshare"
-version = "2.1.0"
+version = "2.2.0"
 description = "Cropshare CI: pre-commit checks, autofix and autoupdate as GitHub workflows on your own runners"
 readme = "README.md"
 license = "MIT"
