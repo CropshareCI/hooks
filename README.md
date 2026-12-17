@@ -30,9 +30,12 @@ runners**, selected by label or runner group.
 
 ## Quick start
 
-1. Copy [`templates/cropshare.yml`](templates/cropshare.yml) and
-   [`templates/cropshare-fix.yml`](templates/cropshare-fix.yml) into `.github/workflows/` and
-   merge them to the default branch.
+1. Copy the workflows into `.github/workflows/` and merge them to the default branch. Choose one
+   option, not both.
+
+   **Two files (default).** [`templates/cropshare.yml`](templates/cropshare.yml) checks and fixes;
+   [`templates/cropshare-fix.yml`](templates/cropshare-fix.yml) handles fork fixes, comment
+   commands and autoupdate.
 
    ```bash
    mkdir -p .github/workflows
@@ -42,8 +45,19 @@ runners**, selected by label or runner group.
      https://raw.githubusercontent.com/cropshareci/hooks/v2/templates/cropshare-fix.yml
    ```
 
-2. Open a pull request. The `cropshare / pre-commit` job runs the hooks and the
-   `cropshare / autofix` job pushes any fixes and posts the `cropshare/pre-commit` status.
+   **One file.** [`templates/cropshare-single.yml`](templates/cropshare-single.yml) does all of it
+   in one workflow, and fixes fork pull requests in a single run through `pull_request_target`.
+   Every pull request event then starts two runs, one of which is skipped. See
+   [Getting started](docs/getting-started.md#option-b-one-file).
+
+   ```bash
+   mkdir -p .github/workflows
+   curl -fsSL -o .github/workflows/cropshare.yml \
+     https://raw.githubusercontent.com/cropshareci/hooks/v2/templates/cropshare-single.yml
+   ```
+
+2. Open a pull request. The `pre-commit` job runs the hooks and the `autofix` job pushes any fixes
+   and posts the `cropshare/pre-commit` status.
 3. In branch protection or a ruleset, require the status **`cropshare/pre-commit`**.
 
 Optional: set `CROPSHARE_RUNS_ON` or `CROPSHARE_RUNNER_GROUP` to use your own runners
@@ -89,7 +103,8 @@ completed fork check / cropshare comment / weekly schedule
 
 Examples: [examples/basic](examples/basic/.pre-commit-config.yaml) lists every `ci:` key with its
 default, and [examples/notebooks](examples/notebooks/README.md) is a notebook setup using
-`history_rewrite`.
+`history_rewrite` ([examples/notebooks-single-file](examples/notebooks-single-file/README.md) is the
+same with one workflow file).
 
 ## Credits
 

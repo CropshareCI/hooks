@@ -198,6 +198,7 @@ verifies and pushes the fix handed over by `cropshare run`.
 | `--app-slug` | `''` | GitHub App slug. Commits are authored as `<app-slug>[bot]`; empty means `github-actions[bot]`. |
 | `--push-token-env` | `CROPSHARE_PUSH_TOKEN` | Name of the environment variable holding the push token. Empty means no push token. |
 | `--retrigger` | `never` | `never` or `always`. See [Retriggering](tokens-and-security.md#retriggering). |
+| `--report-only` | off | Post the status and stop: nothing is read from `--fix-env` and nothing is pushed. Set by `check.yml` when its `push-fixes` input is `false`. |
 | `--run-url` | `''` | Link for the statuses. Empty uses the current run, from `GITHUB_SERVER_URL`, `GITHUB_REPOSITORY` and `GITHUB_RUN_ID`. |
 
 Behaviour:
@@ -205,14 +206,16 @@ Behaviour:
 1. Posts `cropshare/pre-commit` on `--expected-sha` according to `--result` ("pre-commit hooks
    passed", "pre-commit hooks failed", "pre-commit hooks could not run"). A 403 or 404 response,
    as with the read-only token of a fork pull request run, is a warning, not an error.
-2. Reads the fix from the `--fix-env` variable. Without one it reports "Nothing to fix." (or, when
+2. With `--report-only`, reports "Pushing fixes is turned off for this run; only the status was
+   posted.", sets `pushed` to `false` and exits 0.
+3. Reads the fix from the `--fix-env` variable. Without one it reports "Nothing to fix." (or, when
    `CROPSHARE_FIX_TOO_LARGE` is `true`, that the fix was too large to hand over) and exits 0.
-3. With `--pr 0`, reports "Fixes are only pushed to pull requests." and exits 0.
-4. Decodes and checks the fix as described in
+4. With `--pr 0`, reports "Fixes are only pushed to pull requests." and exits 0.
+5. Decodes and checks the fix as described in
    [tokens-and-security.md](tokens-and-security.md#the-handed-over-fix-is-hostile-input), then
    applies it as described in [architecture.md](architecture.md#autofix-job). During a
    `pull_request` event it never pushes to a fork; it says that the fix workflow will.
-5. After pushing with `GITHUB_TOKEN`, posts `cropshare/pre-commit` on the new head: `success`
+6. After pushing with `GITHUB_TOKEN`, posts `cropshare/pre-commit` on the new head: `success`
    ("pre-commit hooks pass after autofix") when the hooks were clean after the fix, else `failure`
    ("pre-commit hooks still fail after autofix"). After a push that retriggers CI it posts nothing.
 

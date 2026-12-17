@@ -8,6 +8,11 @@ that you copy into your repository:
 | `.github/workflows/cropshare.yml` (from [`templates/cropshare.yml`](../templates/cropshare.yml)) | [`check.yml`](../.github/workflows/check.yml) | `pre-commit`: runs hook code, read-only, no secrets. `autofix`: posts the status and pushes fixes, never runs repository code. |
 | `.github/workflows/cropshare-fix.yml` (from [`templates/cropshare-fix.yml`](../templates/cropshare-fix.yml)) | [`fix.yml`](../.github/workflows/fix.yml) | Fork fixes and `cropshare autofix` comments (both by calling `check.yml` again), `cropshare run` comments, autoupdate. |
 
+Instead of the two files you can install one,
+[`templates/cropshare-single.yml`](../templates/cropshare-single.yml), which calls both reusable
+workflows; see [`cropshare-single.yml` (one file)](#cropshare-singleyml-one-file). Install one setup
+or the other, never both.
+
 For a first installation follow [getting-started.md](getting-started.md). Where the jobs run is
 covered in [runners.md](runners.md), tokens and the trust model in
 [tokens-and-security.md](tokens-and-security.md), and the commands the jobs call in
@@ -128,6 +133,61 @@ To stop the fix workflow from handling fork checks at all, add `fork-autofix: fa
 `with:`. Fork pull requests then only get their own, read-only check run, with no
 `cropshare/pre-commit` status, and fixes for them come only from a `cropshare autofix` comment.
 
+### `cropshare-single.yml` (one file)
+
+An alternative to the two templates above, available from 2.2.0. Copy
+[`templates/cropshare-single.yml`](../templates/cropshare-single.yml) to
+`.github/workflows/cropshare.yml` and delete `cropshare.yml` and `cropshare-fix.yml` from the
+two-file setup if you had them: both setups would act on the same pull requests.
+[`examples/notebooks-single-file`](../examples/notebooks-single-file/README.md) is a complete
+example.
+
+| Part | Value |
+| --- | --- |
+| `name` | `cropshare` |
+| Triggers | `pull_request`, `pull_request_target`, `push` to `main` or `master`, `issue_comment` (`created`), weekly `schedule` (`17 6 * * 1`), and `workflow_dispatch` with a `task` choice input, `check` (default) or `autoupdate` |
+| `permissions` | `contents: write`, `statuses: write`, `actions: write`, `pull-requests: write`, `issues: write`: the union of what the jobs need. Each job, and each job inside the reusable workflows, narrows them. |
+| Secrets | the same three, from `CROPSHARE_PUSH_TOKEN`, `CROPSHARE_APP_CLIENT_ID` and `CROPSHARE_APP_PRIVATE_KEY`, passed to `check`, `fork` and `fix` |
+| Variables | the runner variables of [runners.md](runners.md#organisation-and-repository-variables), plus `CROPSHARE_FORK_AUTOFIX` |
+
+| Job | Calls | Runs when | Does |
+| --- | --- | --- | --- |
+| `check` | `check.yml@v2` | `pull_request` from the same repository; `push`; `workflow_dispatch` with `task: check` | The normal check: read-only `pre-commit` job, then the `autofix` job pushes fixes (with `GITHUB_TOKEN`, `retrigger: never`) and posts `cropshare/pre-commit`. Permissions `contents: write`, `statuses: write`, `pull-requests: read`. Job-level concurrency group `cropshare-check-<pull request number or ref>`, `cancel-in-progress: true`. |
+| `fork` | `check.yml@v2` with `pr`, `head-sha`, `base-sha` from the event, `retrigger: always` and `push-fixes: ${{ vars.CROPSHARE_FORK_AUTOFIX != 'false' }}` | `pull_request_target` from a fork, always | Checks the fork's head commit, posts `cropshare/pre-commit` and, unless `CROPSHARE_FORK_AUTOFIX` is `false`, pushes the fix to the fork with the push token, in one run. Because `head-sha` is set, it is isolated exactly like the fix workflow's [fork re-run](#jobs-1): the `pre-commit` job checks out with `allow-unsafe-pr-checkout`, read-only, with no secrets and no hook cache. Same permissions as `check`; concurrency group `cropshare-fork-<pull request number>`, `cancel-in-progress: true`. |
+| `notice` | `fix.yml@v2` with `notice-pr` set to the pull request number | a `pull_request` or `pull_request_target` event, and `check` or `fork` concluded `failure` | Runs only the `notice` job of `fix.yml` (with `notice-pr` set, its `prune` and `autoupdate` jobs never start), which comments on any [history rewrite record](history-rewrite.md#in-the-fix-workflow) of the pull request. |
+| `fix` | `fix.yml@v2` | `issue_comment`, `schedule`, `workflow_dispatch` with `task: autoupdate` | `cropshare autofix` and `cropshare run` comments (with the notice after an `autofix` re-run), weekly autoupdate and record expiry (`prune records`). A manual run forces autoupdate. |
+
+Things to know:
+
+- **Two runs per pull request event.** GitHub starts one run for `pull_request` and one for
+  `pull_request_target`. Only one of them applies (`check` for same-repository pull requests,
+  `fork` for forks); the other finishes at once with every job skipped. This is expected.
+- **Fork pull requests are fixed in one run.** The `fork` job replaces the two-file setup's
+  `workflow_run` hop (fork check, then the fix workflow's `fork` and `fork autofix` jobs), so there
+  is no read-only fork run first and no fix workflow to wait for. It needs a push token, and the
+  pull request must allow edits by maintainers, as in the two-file setup.
+- **`CROPSHARE_FORK_AUTOFIX`** is this template's counterpart of `fix.yml`'s `fork-autofix` input.
+  The `fork` job always runs for fork pull requests and passes
+  `push-fixes: ${{ vars.CROPSHARE_FORK_AUTOFIX != 'false' }}` to `check.yml`; variables are
+  available in `pull_request_target` runs. With the repository or organisation variable set to
+  `false`, fork pull requests are still checked, with the same read-only, isolated hooks job, and
+  get the `cropshare/pre-commit` status, but nothing is pushed to them (and so no history rewrite
+  and no notice). The fork's code still runs in the `pull_request_target` run, so this does not
+  avoid `pull_request_target`; to avoid it entirely, use the two-file setup with
+  `fork-autofix: false`.
+- **`pull_request_target`** runs the workflow file from the default branch, in the context of the
+  base repository, with its secrets and variables. Security scanners flag it; why it is safe here
+  is in [Tokens and security](tokens-and-security.md#pull_request_target-in-the-single-file-template).
+- **Where it must be.** `pull_request` runs use the pull request's own copy, but
+  `pull_request_target`, `issue_comment` and `schedule` runs use the copy on the default branch, so
+  fork fixes, comment commands and autoupdate start working once the file is merged there.
+- **Renaming.** Nothing listens for this workflow by name, so its `name:` can change freely.
+- **Manual runs.** Actions, cropshare, Run workflow: `task: check` checks the selected branch,
+  `task: autoupdate` forces an autoupdate and prunes expired records.
+
+The required status is still `cropshare/pre-commit`. Job names in the checks list start with the
+job id, for example `check / pre-commit` and `fork / autofix`.
+
 ### Where each file must be
 
 `cropshare.yml` runs on `pull_request` from the pull request's own copy, so adding it in a pull
@@ -174,9 +234,11 @@ enterprise, and select non-enterprise, actions and reusable workflows"), allow:
 | `head-sha` | string | `''` | Commit to check, when called from the fix workflow. |
 | `base-sha` | string | `''` | Base commit of the pull request, when called from the fix workflow. |
 | `force-autofix` | boolean | `false` | Push the fix even when `autofix_prs` is false and skip the loop guard. Set by the `cropshare autofix` comment. |
+| `push-fixes` | boolean | `true` | Push fixes at all. `false` makes the `autofix` job run `cropshare autofix --report-only`: it posts `cropshare/pre-commit` and pushes nothing, not even a history rewrite. The single-file template's `fork` job sets it from `CROPSHARE_FORK_AUTOFIX`. |
 
-`pr`, `head-sha`, `base-sha` and `force-autofix` are for `fix.yml`; leave them unset in
-`cropshare.yml`.
+`pr`, `head-sha`, `base-sha` and `force-autofix` are for `fix.yml` (the single-file template's
+`fork` job also sets `pr`, `head-sha`, `base-sha` and `push-fixes`); leave them unset in the
+two-file `cropshare.yml`.
 
 ### Secrets
 
@@ -270,8 +332,8 @@ The job never checks out or runs repository code. Steps:
    `env.CROPSHARE_APP_CLIENT_ID != ''`; the job copies the `app-client-id` secret into that job
    environment variable because secrets cannot be tested in a step `if`.
 3. **Post status and push the fix.**
-   `cropshare autofix [--force] --expected-sha <sha> --pr <n> --result <result> --retrigger <retrigger> --app-slug <slug>`,
-   with `--force` when `force-autofix` is true.
+   `cropshare autofix [--force] [--report-only] --expected-sha <sha> --pr <n> --result <result> --retrigger <retrigger> --app-slug <slug>`,
+   with `--force` when `force-autofix` is true and `--report-only` when `push-fixes` is false.
 
 | Variable | Value |
 | --- | --- |
@@ -371,6 +433,7 @@ Keep the template's other `with:` and `secrets:` lines. What the sandbox isolate
 | `check-image` | string | `ghcr.io/pre-commit-ci/runner-image:latest-full` | Container image for that job (passed as `image`). An empty string runs it on the runner host. |
 | `sandbox` | string | `none` | `none` or `docker`, for that job. |
 | `sandbox-image` | string | `ghcr.io/pre-commit-ci/runner-image:latest-full` | Image for the Docker sandbox of that job. |
+| `notice-pr` | number | `0` | Pull request to post [history rewrite notices](history-rewrite.md#in-the-fix-workflow) for, set by the single-file template's `notice` job after its check. When greater than `0`, the `notice` job runs for that pull request whatever the event, and the `prune` and `autoupdate` jobs, which otherwise run on `workflow_dispatch`, are skipped, so a notice call never starts them. `0` leaves the notice to the `workflow_run` and comment paths. |
 | `fork-autofix` | boolean | `true` | Post the status for passing fork checks, and re-check failed ones with write access and push their fixes with the push token. `false` turns the `fork` and `fork autofix` jobs off: fork pull requests then only get their own check run. |
 | `install-timeout` | number | `900` | Seconds allowed for installing hook environments in the `pre-commit` job of both re-runs. |
 | `run-timeout` | number | `900` | Seconds allowed for each `pre-commit run` in that job. |
@@ -445,9 +508,9 @@ the comment. See [comment-commands.md](comment-commands.md).
 | | |
 | --- | --- |
 | Needs | `fork`, `fork-fix`, `command`, `comment-autofix`; runs with `always()` once they have finished or been skipped |
-| Runs when | the event is a `workflow_run` of a `pull_request` run that concluded `failure` (same-repository or fork), or the comment command was `autofix` |
+| Runs when | `notice-pr` is greater than `0`, or the event is a `workflow_run` of a `pull_request` run that concluded `failure` (same-repository or fork), or the comment command was `autofix` |
 | `permissions` | `contents: read`, `pull-requests: write` |
-| Last step | **Explain history rewrites**: `cropshare notice --pr <N>`, with the number from `fork`, else `command`, else the `workflow_run` event's first pull request |
+| Last step | **Explain history rewrites**: `cropshare notice --pr <N>`, with `notice-pr`, else the number from `fork`, else `command`, else the `workflow_run` event's first pull request |
 
 It posts one pull request comment per [history rewrite record](history-rewrite.md#in-the-fix-workflow)
 that has none yet, so a run without a rewrite posts nothing. It only runs after a failed check,
@@ -457,7 +520,7 @@ because a rewrite only happens after one. Failures are warnings; the job does no
 
 | | |
 | --- | --- |
-| Runs when | `github.event_name == 'schedule' \|\| github.event_name == 'workflow_dispatch'` |
+| Runs when | `inputs.notice-pr == 0 && (github.event_name == 'schedule' \|\| github.event_name == 'workflow_dispatch')`: never in a notice call |
 | `permissions` | `contents: write`, `pull-requests: read` |
 | Last step | **Delete expired history rewrite records**: `cropshare prune` |
 
@@ -469,7 +532,7 @@ that no longer exist. With the template's weekly schedule, records are pruned on
 
 | | |
 | --- | --- |
-| Runs when | `github.event_name == 'schedule' \|\| github.event_name == 'workflow_dispatch'` |
+| Runs when | `inputs.notice-pr == 0 && (github.event_name == 'schedule' \|\| github.event_name == 'workflow_dispatch')`: never in a notice call |
 | `permissions` | `contents: write`, `pull-requests: write` |
 | `concurrency` | `cropshare-autoupdate`, `cancel-in-progress: false` |
 | Steps | **Set up cropshare**, **Create GitHub App token** (as in the `autofix` job), **Update hook revisions**: `cropshare autoupdate [--force] --sandbox <autoupdate-sandbox> --image <image> --app-slug <slug>`, with `--force` added for `workflow_dispatch` |

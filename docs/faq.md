@@ -90,6 +90,17 @@ workflow for such pushes; it records a held "action required" run instead. Crops
 which saves a full run per fix. Set `retrigger: always` with a push token to get a full run on
 every fix commit; see [Tokens and security](tokens-and-security.md#retriggering).
 
+## Can I use one workflow file?
+
+Yes, from 2.2.0. [`templates/cropshare-single.yml`](../templates/cropshare-single.yml) replaces
+both `cropshare.yml` and `cropshare-fix.yml`; install one setup or the other, not both. It does
+everything the two files do, and fixes fork pull requests in a single `pull_request_target` run
+instead of a fork check followed by a `workflow_run`. The trade-offs: every pull request event
+starts two runs, one of which has only skipped jobs, and security scanners flag
+`pull_request_target` (see
+[why it is safe here](tokens-and-security.md#pull_request_target-in-the-single-file-template)).
+See [Getting started](getting-started.md#option-b-one-file).
+
 ## Can it check only the files a pull request changes?
 
 Yes, with `changed_files_only: true` in the `ci:` section. pre-commit.ci always runs

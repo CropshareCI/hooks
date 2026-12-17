@@ -25,7 +25,7 @@ covered [at the end](#upgrading-from-cropshare-hooks-v1).
 | Topic | pre-commit.ci | Cropshare hooks |
 | --- | --- | --- |
 | Where it runs | pre-commit.ci's servers | GitHub Actions in your repository, on `ubuntu-latest` or your own runners |
-| Setup | Install the GitHub App | Copy two workflow files; see [Getting started](getting-started.md) |
+| Setup | Install the GitHub App | Copy two workflow files, or one; see [Getting started](getting-started.md) |
 | Default autofix commit message | `[pre-commit.ci] auto fixes from pre-commit.com hooks` | `[cropshare] auto fixes from pre-commit hooks` |
 | Default autoupdate commit message | `[pre-commit.ci] pre-commit autoupdate` | `[cropshare] pre-commit autoupdate` |
 | Autoupdate branch | `pre-commit-ci-update-config` | `cropshare-update-config` |
@@ -49,7 +49,8 @@ the network will run here if you remove them from `skip`, unless you enable the 
 ## Steps
 
 1. Follow [Getting started](getting-started.md) to add `cropshare.yml` and `cropshare-fix.yml` and
-   get them onto the default branch.
+   get them onto the default branch, or the single file `cropshare-single.yml` instead
+   ([Option B: one file](getting-started.md#option-b-one-file)).
 2. Uninstall pre-commit.ci, so two services do not push fixes to the same pull requests:
    - for an organisation: organisation **Settings, GitHub Apps**, then **Configure** next to
      pre-commit ci, and either remove the repository from the app's repository list or uninstall

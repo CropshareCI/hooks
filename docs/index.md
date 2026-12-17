@@ -17,7 +17,7 @@ artifact-based autofix of version 1, so v1 templates must be replaced (see
 
 | Page | What it covers |
 | --- | --- |
-| [Getting started](getting-started.md) | Set up a repository in any organisation, step by step, and what the first run looks like. |
+| [Getting started](getting-started.md) | Set up a repository in any organisation, step by step, with two workflow files or one, and what the first run looks like. |
 | [Migrating from pre-commit.ci](migrating-from-pre-commit-ci.md) | What stays the same, what changes, how to switch over, and upgrading from v1. |
 | [Configuration](configuration.md) | Every `ci:` key, with its type, default and behaviour, and how validation errors appear. |
 | [History rewrite](history-rewrite.md) | Cleaning files such as notebooks in every commit of a pull request, the record under a hidden ref, the pull request comment, and when records expire. |
@@ -30,7 +30,7 @@ artifact-based autofix of version 1, so v1 templates must be replaced (see
 
 | Page | What it covers |
 | --- | --- |
-| [Workflows](workflows.md) | Inputs, secrets, triggers, jobs, outputs and permissions of `check.yml` and `fix.yml`; versioning. |
+| [Workflows](workflows.md) | Inputs, secrets, triggers, jobs, outputs and permissions of `check.yml` and `fix.yml`, the templates including the single-file one; versioning. |
 | [Runners](runners.md) | Runner variables, groups and labels, fork pull requests, container or host, the Docker sandbox. |
 | [Tokens and security](tokens-and-security.md) | `GITHUB_TOKEN`, push tokens and GitHub Apps, retrigger policy, the trust model. |
 | [CLI](cli.md) | The `cropshare` command and its subcommands. |
@@ -41,6 +41,9 @@ artifact-based autofix of version 1, so v1 templates must be replaced (see
 
 - [README](../README.md): the project overview and quick start.
 - [CHANGELOG](../CHANGELOG.md): release notes.
-- [templates/](../templates/): the two workflow files you copy into your repository.
+- [templates/](../templates/): the workflow files you copy into your repository: two, or the
+  single-file alternative.
 - [examples/basic](../examples/basic/.pre-commit-config.yaml): a configuration listing every `ci:` key with its default.
 - [examples/notebooks](../examples/notebooks/README.md): a ready-to-copy notebook setup using `history_rewrite`.
+- [examples/notebooks-single-file](../examples/notebooks-single-file/README.md): the same notebook
+  setup with the single-file workflow.

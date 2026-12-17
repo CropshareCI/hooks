@@ -74,8 +74,9 @@ an organisation variable of the same name.
 | `CROPSHARE_FIX_RUNNER_GROUP` | Runner group for the trusted jobs. Highest precedence for them. |
 | `CROPSHARE_FIX_RUNNER_LABELS` | Labels within the fix runner group. |
 | `CROPSHARE_FIX_RUNS_ON` | JSON runner selection for the trusted jobs when `CROPSHARE_FIX_RUNNER_GROUP` is not set. Setting it also stops the trusted jobs from following `CROPSHARE_RUNNER_GROUP` and `CROPSHARE_RUNNER_LABELS`. |
+| `CROPSHARE_FORK_AUTOFIX` | [Single-file template](workflows.md#cropshare-singleyml-one-file) only, not a runner setting: `false` makes its `fork` job check fork pull requests and post the status without pushing fixes (`push-fixes: false`). See [Fork pull requests](#fork-pull-requests). |
 
-Both templates resolve them the same way:
+All the templates resolve them the same way:
 
 ```yaml
 runs-on: ${{ vars.CROPSHARE_RUNS_ON || '"ubuntu-latest"' }}
@@ -141,6 +142,28 @@ instead, replace the fallback in your copy of `cropshare.yml`, for example:
 Use ephemeral runners for any group that runs fork code, and consider requiring approval for
 workflows from outside contributors (see
 [tokens-and-security.md](tokens-and-security.md#self-hosted-runners)).
+
+### With the single-file template
+
+The [single-file template](workflows.md#cropshare-singleyml-one-file) checks fork pull requests in
+its `fork` job, on `pull_request_target`. That run comes from your default branch in the context of
+your repository, so unlike a fork's `pull_request` run it does receive your configuration
+variables:
+
+| Run | Started by | Variables | Hooks job runs on | Trusted job runs on |
+| --- | --- | --- | --- | --- |
+| The `fork` job | `pull_request_target` | yours | your hooks-job runners | your trusted runners |
+| A fork's `pull_request` run | `pull_request` from the fork | none | (every job is skipped) | |
+
+So with runner variables set, fork code runs on your own runners straight away (read-only, with no
+secrets), not only after a failed check. To keep it on GitHub-hosted runners, replace the
+`runs-on`, `runner-group` and `runner-labels` lines of the `fork` job in your copy, as shown above.
+
+`CROPSHARE_FORK_AUTOFIX` is read with the other variables, which works because the `fork` job runs
+on `pull_request_target`. Set to `false`, the `fork` job still checks fork pull requests and posts
+`cropshare/pre-commit`, but passes `push-fixes: false`, so nothing is pushed. The fork's code still
+runs, read-only, on the runners the variables select. To keep fork code out of
+`pull_request_target` runs altogether, use the two-file setup with `fork-autofix: false`.
 
 ## Container or host
 

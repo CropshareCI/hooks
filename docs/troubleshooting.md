@@ -23,6 +23,8 @@ annotations on the workflow run or in a job's step summary.
 - [The required check never passes on fix commits](#the-required-check-never-passes-on-fix-commits)
 - [Autofix stops with "has moved past"](#autofix-stops-with-has-moved-past)
 - [No pull request comment after a history rewrite](#no-pull-request-comment-after-a-history-rewrite)
+- [Two runs for every pull request event](#two-runs-for-every-pull-request-event)
+- [Fixes pushed twice, or two sets of checks](#fixes-pushed-twice-or-two-sets-of-checks)
 
 ## The workflow fails to start after upgrading from v1
 
@@ -72,8 +74,9 @@ requests run code from outside your organisation:
 ```
 
 The fix workflow is different: it runs from your default branch with your variables, so when it
-re-runs a failed fork check, the hooks job of that re-run lands on your runners. See
-[Runners](runners.md#fork-pull-requests).
+re-runs a failed fork check, the hooks job of that re-run lands on your runners. So does the
+[single-file template](workflows.md#cropshare-singleyml-one-file)'s `fork` job, which runs on
+`pull_request_target` with your variables. See [Runners](runners.md#fork-pull-requests).
 
 ## "Workflow awaiting approval" after an autofix push
 
@@ -345,8 +348,9 @@ pushes a fix for the commit that was checked.
 **Symptom.** A history rewrite was pushed, but the pull request has no "Cropshare rewrote the
 history of this pull request" comment.
 
-**Cause.** The comment is posted by the `notice` job of the fix workflow, not by the check run.
-Either:
+**Cause.** The comment is posted by the `notice` job of the fix workflow, not by the check job.
+With the [single-file template](workflows.md#cropshare-singleyml-one-file), that is its own
+`notice` job, which runs after `check` or `fork` failed. Either:
 
 - the fix workflow is not installed, not on the default branch, or its `workflows:` line does not
   match the check workflow's `name:`, so it never runs after the check;
@@ -362,3 +366,29 @@ Either:
 `notice` or `autofix` job. The next failed check or `cropshare autofix` comment on the pull request
 posts any missing comment, once per record. The rewrite itself is unaffected either way; see
 [History rewrite](history-rewrite.md#in-the-fix-workflow).
+
+## Two runs for every pull request event
+
+**Symptom.** With the single-file template, every push to a pull request starts two **cropshare**
+runs. One of them finishes straight away with all its jobs skipped.
+
+**Cause.** The template listens to both `pull_request` and `pull_request_target`, and GitHub starts
+a run for each. Same-repository pull requests are handled by the `check` job in the
+`pull_request` run, fork pull requests by the `fork` job in the `pull_request_target` run; every
+job of the other run is skipped.
+
+**Fix.** None needed: this is the trade-off of keeping everything in one file. The skipped run uses
+no runner time. If it bothers you, use the two-file setup instead. See
+[Workflows](workflows.md#cropshare-singleyml-one-file).
+
+## Fixes pushed twice, or two sets of checks
+
+**Symptom.** A pull request gets two fix commits for the same problem, two `cropshare/pre-commit`
+updates from different runs, or both `cropshare / ...` and `check / ...` jobs.
+
+**Cause.** Both setups are installed: the two-file templates (`cropshare.yml` and
+`cropshare-fix.yml`) and the single-file template. Each acts on the same pull requests, comments and
+schedules on its own.
+
+**Fix.** Keep one setup. To keep the single file, delete the two-file workflows from the default
+branch; to keep the two files, delete the single-file workflow. See [Getting started](getting-started.md#option-b-one-file).

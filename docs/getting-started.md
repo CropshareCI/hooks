@@ -27,6 +27,11 @@ A `ci:` section is optional. Without one, every key takes its default. See
 
 ## 2. Copy the two templates
 
+There are two ways to install Cropshare hooks. This step and the next describe the default, two
+workflow files (option A). To keep everything in one file instead, follow
+[Option B: one file](#option-b-one-file) in place of steps 2 and 3. Install one or the other, never
+both.
+
 Copy [`templates/cropshare.yml`](../templates/cropshare.yml) and
 [`templates/cropshare-fix.yml`](../templates/cropshare-fix.yml) into `.github/workflows/`:
 
@@ -97,6 +102,53 @@ The check workflow runs from the pull request's own copy, so a pull request that
 pull requests, comment commands and autoupdate start working only after `cropshare-fix.yml` is
 merged.
 
+## Option B: one file
+
+From 2.2.0, [`templates/cropshare-single.yml`](../templates/cropshare-single.yml) replaces both
+templates with one workflow file. Use it in place of steps 2 and 3; steps 1 and 4 to 7 apply as
+written.
+
+```bash
+mkdir -p .github/workflows
+curl -fsSL -o .github/workflows/cropshare.yml \
+  https://raw.githubusercontent.com/cropshareci/hooks/v2/templates/cropshare-single.yml
+```
+
+If you already have the two-file setup, this overwrites its `cropshare.yml`; also delete
+`.github/workflows/cropshare-fix.yml`. With both setups installed, both act on the same pull
+requests.
+
+| Job | Runs on | Does |
+| --- | --- | --- |
+| `check` | `pull_request` from the same repository, `push` to `main` or `master`, Run workflow with task `check` | Runs the hooks read-only, then posts `cropshare/pre-commit` and pushes fixes, as in the two-file setup. |
+| `fork` | `pull_request_target` from a fork | The same for fork pull requests, in one run: hooks read-only without secrets or cache, the fix pushed to the fork with the push token. |
+| `notice` | after `check` or `fork` failed | Comments on the pull request about a [history rewrite](history-rewrite.md). |
+| `fix` | `issue_comment`, the weekly `schedule`, Run workflow with task `autoupdate` | Comment commands, autoupdate and expiry of history rewrite records. |
+
+What is different from the two-file setup:
+
+- Every pull request event starts two runs, one for `pull_request` and one for
+  `pull_request_target`; the one that does not apply finishes at once with its jobs skipped.
+- Fork pull requests are checked and fixed in one run, without waiting for the fork's own check and
+  a `workflow_run`. The `fork` job runs on `pull_request_target`, which security scanners flag;
+  [Tokens and security](tokens-and-security.md#pull_request_target-in-the-single-file-template)
+  explains why it is safe here.
+- The `fork` job runs with your configuration variables, so fork code goes to your runners if the
+  runner variables point there (see [Runners](runners.md#with-the-single-file-template)).
+- The repository or organisation variable `CROPSHARE_FORK_AUTOFIX` set to `false` stops fixes being
+  pushed to fork pull requests. They are still checked, read-only, and get the
+  `cropshare/pre-commit` status. To keep fork code out of `pull_request_target` runs entirely, use
+  the two-file setup with `fork-autofix: false`.
+- Nothing depends on the workflow's name, so you can rename it.
+- In the checks list the jobs appear as `check / pre-commit`, `check / autofix`, and so on. The
+  status to require is still `cropshare/pre-commit`.
+- To run autoupdate by hand: Actions, cropshare, Run workflow, task `autoupdate`.
+
+As with the fix workflow, `pull_request_target`, `issue_comment` and `schedule` runs use the copy
+on the default branch, so fork fixes, comment commands and autoupdate start working once the file
+is merged. [examples/notebooks-single-file](../examples/notebooks-single-file/README.md) is a
+complete example, and [Workflows](workflows.md#cropshare-singleyml-one-file) has every detail.
+
 ## 4. Check the organisation and repository settings
 
 Both settings are under **Settings, Actions, General**, at organisation level and at repository
@@ -166,7 +218,8 @@ do this after the first run.
 Require `cropshare/pre-commit`, not the `cropshare / pre-commit` job. When a fix is pushed with
 `GITHUB_TOKEN`, no new job runs on the fix commit; only the status is posted there. For fork pull
 requests the status comes from the **cropshare fix** workflow, so `cropshare-fix.yml` must be on the
-default branch (see [Tokens and security](tokens-and-security.md#required-check)).
+default branch (see [Tokens and security](tokens-and-security.md#required-check)). With the single
+file, it comes from the `fork` job, so the file must be on the default branch.
 
 ## What the first run looks like
 
@@ -206,7 +259,7 @@ release tag, so one reference pins the workflows and the Python code together:
 | `@v2.0.0` | Exactly 2.0.0. Releases are immutable, so the tag never moves. |
 | `@<release commit SHA>` | The same as the release tag, pinned by commit. Dependabot can keep it current. |
 
-To pin, change the `uses:` line in both files, for example:
+To pin, change the `uses:` line in both files (every `uses:` line of the single file), for example:
 
 ```yaml
     uses: cropshareci/hooks/.github/workflows/check.yml@v2.0.0
@@ -220,7 +273,8 @@ See [Workflows](workflows.md#versioning) for trying unreleased code.
 
 ## Next steps
 
-- Using notebooks? [examples/notebooks](../examples/notebooks/README.md) is a ready-to-copy setup,
+- Using notebooks? [examples/notebooks](../examples/notebooks/README.md) is a ready-to-copy setup
+  ([examples/notebooks-single-file](../examples/notebooks-single-file/README.md) with one file),
   and [History rewrite](history-rewrite.md) explains how it keeps outputs out of every commit.
 - Coming from pre-commit.ci? Read [Migrating from pre-commit.ci](migrating-from-pre-commit-ci.md).
 - Add the badge: see [Migrating from pre-commit.ci](migrating-from-pre-commit-ci.md#badge).

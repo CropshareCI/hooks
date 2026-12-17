@@ -20,7 +20,7 @@ Python 3.11 or later).
 | `cropshare config` | `cropshare/cli.py` | either |
 | Reusable workflows | `.github/workflows/check.yml`, `.github/workflows/fix.yml` | `check.yml`: untrusted `pre-commit` job, trusted `autofix` job; `fix.yml`: trusted |
 | Composite action | `actions/setup/action.yml` | installs the package into a venv |
-| Consumer templates | `templates/cropshare.yml`, `templates/cropshare-fix.yml` | copied into user repositories |
+| Consumer templates | `templates/cropshare.yml` and `templates/cropshare-fix.yml`, or `templates/cropshare-single.yml` alone | copied into user repositories |
 
 ## Module map
 
@@ -137,6 +137,34 @@ whitespace: `cropshare autofix` or `cropshare run`. It is accepted from author a
   names do not matter.
 
 Failures of `run` are reported as a pull request comment.
+
+### Single-file template
+
+`templates/cropshare-single.yml` calls the same two reusable workflows from one file:
+
+```text
+pull_request (same repository) / push / workflow_dispatch task=check
+  -> job check -> check.yml (as in the pull request check)
+pull_request_target (fork, always)
+  -> job fork -> check.yml with pr, head-sha, base-sha, retrigger: always,
+                 push-fixes: vars.CROPSHARE_FORK_AUTOFIX != 'false'
+       pre-commit job: checkout with allow-unsafe-pr-checkout, read-only, no hook cache
+       autofix job: status on the fork commit, then the push to the fork with the push token
+                    (with push-fixes false: cropshare autofix --report-only, status only)
+pull_request or pull_request_target, and check or fork concluded failure
+  -> job notice -> fix.yml with notice-pr: <pull request number>
+       only fix.yml's notice job runs (prune and autoupdate need notice-pr == 0):
+       cropshare notice --pr N
+issue_comment / schedule / workflow_dispatch task=autoupdate
+  -> job fix -> fix.yml (command, comment autofix, notice, prune records, autoupdate)
+```
+
+Every pull request event starts a `pull_request` run and a `pull_request_target` run; the one that
+does not apply has only skipped jobs. The `fork` job does in one run what the fix workflow's
+`workflow_run` hop does in the two-file setup (fork check, `fork`, `fork autofix`), with the same
+isolation. `notice-pr` makes `fix.yml`'s `notice` job run for that pull request whatever the event,
+and keeps its `prune` and `autoupdate` jobs from starting;
+`fix.yml`'s `fork` job never runs, since nothing triggers `workflow_run`.
 
 ### Autoupdate
 

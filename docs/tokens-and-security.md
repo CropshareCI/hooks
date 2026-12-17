@@ -8,11 +8,11 @@ and the job that can write never runs the code.
 
 | Job | Workflow and trigger | Runs repository code | Token | Secrets |
 | --- | --- | --- | --- | --- |
-| `pre-commit` | `check.yml`, from `pull_request`, `push`, `workflow_dispatch`, and the fix workflow's re-runs | yes: hook code and hook installers from `.pre-commit-config.yaml` | `GITHUB_TOKEN` with `contents: read` | none |
+| `pre-commit` | `check.yml`, from `pull_request`, `push`, `workflow_dispatch`, the fix workflow's re-runs, and the single-file template's `fork` job on `pull_request_target` | yes: hook code and hook installers from `.pre-commit-config.yaml` | `GITHUB_TOKEN` with `contents: read` | none |
 | `autofix` | `check.yml`, same triggers | no | `GITHUB_TOKEN` with `contents: write`, `statuses: write`, `pull-requests: read`; optional push token | push token or App (empty in a fork's own run) |
 | `fork` | `fix.yml`, from `workflow_run` | no | `GITHUB_TOKEN` with `pull-requests: read` | none used |
 | `command` | `fix.yml`, from `issue_comment` | no | `GITHUB_TOKEN` with `actions: write`, `contents: read`, `issues: write`, `pull-requests: write` | none used |
-| `notice` | `fix.yml`, from `workflow_run` after a failed pull request check, or after a `cropshare autofix` comment re-run | no | `GITHUB_TOKEN` with `contents: read`, `pull-requests: write` | none used |
+| `notice` | `fix.yml`, from `workflow_run` after a failed pull request check, after a `cropshare autofix` comment re-run, or from the single-file template after its check failed (`notice-pr`) | no | `GITHUB_TOKEN` with `contents: read`, `pull-requests: write` | none used |
 | `prune` | `fix.yml`, from `schedule` or `workflow_dispatch` | no | `GITHUB_TOKEN` with `contents: write`, `pull-requests: read` | none used |
 | `autoupdate` | `fix.yml`, from `schedule` or `workflow_dispatch` | no (see below) | `GITHUB_TOKEN` with `contents: write`, `pull-requests: write`; optional push token | push token or App |
 
@@ -34,6 +34,10 @@ clone. Every trusted git command runs with `core.hooksPath=/dev/null` (and commi
 change it. Its `fork` and `command` jobs only read the event and the API. The fork and comment
 re-runs call `check.yml` again, which keeps the same split: fork code runs only in the read-only
 hooks job (see [Fork code in fix-workflow re-runs](#fork-code-in-fix-workflow-re-runs)).
+
+**The single-file template** calls the same two reusable workflows, so the same jobs and the same
+split apply. Its `fork` job uses `pull_request_target`; see
+[`pull_request_target` in the single-file template](#pull_request_target-in-the-single-file-template).
 
 **Autoupdate** runs `pre-commit autoupdate` on the configuration of the base branch (trusted
 content). It clones the hook repositories to read their tags and manifests but runs none of their
@@ -197,6 +201,14 @@ requests get no `cropshare/pre-commit` status.
 - If the fork was deleted, or the head branch name is invalid, nothing is pushed.
 - The push is made with the push token, so it starts the fork's own check run again; when that
   passes, step 2 posts `success` on the fix commit.
+- With the [single-file template](workflows.md#cropshare-singleyml-one-file), steps 1 to 3 are
+  one `pull_request_target` run: its `fork` job checks the fork's commit and pushes the fix, with the
+  same isolation as step 3. The fix workflow's `fork` job is not used, so after a passing check the
+  status comes from that run's `autofix` job. With the variable `CROPSHARE_FORK_AUTOFIX` set to
+  `false`, the run passes `push-fixes: false`: fork pull requests are still checked and get the
+  status, but nothing is pushed. The fork's code still runs (read-only) in that
+  `pull_request_target` run; to avoid such runs entirely, use the two-file setup with
+  `fork-autofix: false`.
 - Set `fork-autofix: false` in `cropshare-fix.yml` to turn steps 2 and 3 off. Fork pull requests
   then only get their own check run, and no `cropshare/pre-commit` status.
 
@@ -206,7 +218,8 @@ Checking out a fork's code in a `workflow_run` workflow is the pattern GitHub wa
 such workflows run in the context of your default branch. `actions/checkout` refuses it unless
 `allow-unsafe-pr-checkout` is set. `check.yml` sets that option only when a caller passes
 `head-sha`, which only the fix workflow's re-runs do (`fork autofix`, and `comment autofix` for a
-`cropshare autofix` comment on a fork pull request).
+`cropshare autofix` comment on a fork pull request), and the single-file template's `fork` job,
+which runs on `pull_request_target` in the same context.
 
 What limits the exposure:
 
@@ -270,6 +283,35 @@ workflow, nothing deletes them. GitHub may keep the objects for a while after th
 **What the rewrite does not do.** It cleans the branch history; it does not erase data from GitHub.
 The original commits were on GitHub before the hooks ran and stay reachable by sha until GitHub
 removes unreachable objects. Treat anything sensitive that was pushed in a pull request as leaked.
+
+## `pull_request_target` in the single-file template
+
+The [single-file template](workflows.md#cropshare-singleyml-one-file) fixes fork pull requests from
+a `pull_request_target` run. Security scanners flag `pull_request_target`, because such a run has
+the base repository's secrets and a write token, and checking out the pull request's code in it is
+a well-known way to leak them. Here the run is split the same way as the fix workflow's fork
+re-run:
+
+- **The workflow file comes from the default branch.** GitHub always runs `pull_request_target`
+  from the base branch's copy, so a fork cannot change the jobs, their permissions or what they do
+  with secrets.
+- **No pull request code runs in a job with secrets or a write token.** The `fork` job calls
+  `check.yml` with `head-sha`, which is the only case in which the `pre-commit` job checks out the
+  fork's commit (with `allow-unsafe-pr-checkout`). That job has `contents: read`, references no
+  secrets, and neither restores nor saves the hook cache.
+- **The job that holds the push token never runs the code.** The `autofix` job only decodes and
+  verifies the fix as [hostile input](#the-handed-over-fix-is-hostile-input) and pushes it.
+- **The same limits as before.** The fork's code is the code a `pull_request` run would have run;
+  the remaining exposure is the one described under
+  [Fork code in fix-workflow re-runs](#fork-code-in-fix-workflow-re-runs), and the same
+  recommendations apply.
+
+The `check` and `fix` jobs of the template never run on `pull_request_target`, and the `fork` job
+never runs for same-repository pull requests. The `notice` job does run there after a failed
+`fork` job, but it only calls `fix.yml`'s `notice` job, which reads the API and the record refs and
+never checks out pull request code. Unlike a fork's `pull_request` run, a
+`pull_request_target` run receives your configuration variables, so the hooks job lands on the
+runners they select (see [Runners](runners.md#fork-pull-requests)).
 
 ## Loop guard
 
