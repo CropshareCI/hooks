@@ -78,6 +78,12 @@ def record_days(gh: GitHub, repo: str) -> int:
     return ci.history_rewrite_record_days
 
 
+def retention(days: int) -> str:
+    if days == 0:
+        return "until the first weekly clean-up after this pull request closes"
+    return f"until this pull request has been closed for {days} day{'s' if days != 1 else ''}"
+
+
 def notice_body(gh: GitHub, repo: str, record: Record, trailers: dict[str, str], days: int) -> str:
     commits = trailers.get("commits", "the")
     new_head = trailers.get("new-head", "")
@@ -98,8 +104,7 @@ def notice_body(gh: GitHub, repo: str, record: Record, trailers: dict[str, str],
     lines += [
         "",
         f"The fix that was applied is kept in [`{record.sha[:12]}`]({commit_url}) ([archive]({archive_url})) "
-        f"under `{record.ref}`, outside every branch, until this pull request has been closed for "
-        f"{days} day(s).",
+        f"under `{record.ref}`, outside every branch, {retention(days)}.",
         "",
         "If you have this branch checked out, reset it to the rewritten one with "
         "`git fetch && git reset --hard @{u}` (this drops local commits you have not pushed).",

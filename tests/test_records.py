@@ -84,7 +84,7 @@ def test_notice_is_posted_once_per_record(tmp_path: Path) -> None:
     assert f"| Before | `{'a' * 12}` |" in body and f"| After | `{'b' * 12}` |" in body
     assert f"/commit/{record})" in body
     assert f"/blob/{record}/.cropshare/autofix-{'a' * 12}.zip" in body
-    assert "closed for 14 day(s)" in body
+    assert "until this pull request has been closed for 14 days." in body
     assert "does not erase data from GitHub" in body
     fake.route("GET", f"repos/{REPO}/issues/{{number}}/comments", [{"body": body}])
     assert records.post_notices(gh, REPO, 4) == 0
@@ -170,3 +170,15 @@ def test_prune_main_reports_counts(tmp_path: Path, monkeypatch: pytest.MonkeyPat
     assert records.prune_main(argparse.Namespace()) == 0
     assert "deleted=1" in outputs.read_text()
     assert refs(server) == []
+
+
+@pytest.mark.parametrize(
+    ("days", "text"),
+    [
+        (0, "until the first weekly clean-up after this pull request closes"),
+        (1, "until this pull request has been closed for 1 day"),
+        (30, "until this pull request has been closed for 30 days"),
+    ],
+)
+def test_retention_wording(days: int, text: str) -> None:
+    assert records.retention(days) == text
