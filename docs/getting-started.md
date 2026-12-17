@@ -108,6 +108,25 @@ From 2.2.0, [`templates/cropshare-single.yml`](../templates/cropshare-single.yml
 templates with one workflow file. Use it in place of steps 2 and 3; steps 1 and 4 to 7 apply as
 written.
 
+**Prerequisites.** The single file uses `pull_request_target` for fork pull requests.
+
+- **Private and internal repositories:** nothing to do; it works as installed.
+- **Public repositories:** GitHub blocks `pull_request_target` on public repositories by default
+  ([GitHub's default policy](https://gh.io/securely-using-pull_request_target#default-policy-for-pull_request_target)).
+  Before installing, a repository administrator or organisation owner must add an Actions policy
+  that allows it: Settings, Actions, Policies, New policy, enforcement **Active**, **Restrict
+  events**. Restrict events is an allowlist, so list every event the workflow uses:
+  `pull_request`, `pull_request_target`, `push`, `issue_comment`, `schedule` and
+  `workflow_dispatch` (and `workflow_run` if the policy also covers repositories that use the
+  two-file setup). See GitHub's [control workflow execution](https://docs.github.com/en/actions/how-tos/administer/control-workflow-execution) guide.
+  Without the policy, every pull request event produces a `pull_request_target` run that fails
+  with `startup_failure`, and fork pull requests get no check, no status and no fix.
+- **Public repositories without that policy:** use the two-file setup (option A). It handles forks
+  through `workflow_run`, which the default policy does not affect, and posts their statuses.
+  Dropping `pull_request_target` from the single file is not a substitute: a fork's
+  `pull_request` run has a read-only token and cannot post `cropshare/pre-commit`, so branch
+  protection would block fork pull requests.
+
 ```bash
 mkdir -p .github/workflows
 curl -fsSL -o .github/workflows/cropshare.yml \

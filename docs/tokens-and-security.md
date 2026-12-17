@@ -202,8 +202,8 @@ requests get no `cropshare/pre-commit` status.
 - The push is made with the push token, so it starts the fork's own check run again; when that
   passes, step 2 posts `success` on the fix commit.
 - With the [single-file template](workflows.md#cropshare-singleyml-one-file), steps 1 to 3 are
-  one `pull_request_target` run: its `fork` job checks the fork's commit and pushes the fix, with the
-  same isolation as step 3. The fix workflow's `fork` job is not used, so after a passing check the
+  one `pull_request_target` run: its `fork` job checks the fork's commit and pushes the fix, with
+  the same isolation as step 3. The fix workflow's `fork` job is not used, so after a passing check the
   status comes from that run's `autofix` job. With the variable `CROPSHARE_FORK_AUTOFIX` set to
   `false`, the run passes `push-fixes: false`: fork pull requests are still checked and get the
   status, but nothing is pushed. The fork's code still runs (read-only) in that
@@ -285,6 +285,20 @@ The original commits were on GitHub before the hooks ran and stay reachable by s
 removes unreachable objects. Treat anything sensitive that was pushed in a pull request as leaked.
 
 ## `pull_request_target` in the single-file template
+
+**GitHub's default policy.** GitHub blocks `pull_request_target` on public repositories by default
+([default policy](https://gh.io/securely-using-pull_request_target#default-policy-for-pull_request_target)).
+The run fails at startup with "GitHub restricts `pull_request_target` on public repositories by
+default". Private and internal repositories are not affected. A public repository that wants the single-file template needs an
+Actions policy that allows the event (see
+[Getting started](getting-started.md#option-b-one-file)); otherwise use the two-file templates,
+which handle forks through `workflow_run` and never use `pull_request_target`.
+
+**Why Cropshare uses it only for the isolated fork job.** A fork's own `pull_request` run has a
+read-only token and no secrets, so it can neither post `cropshare/pre-commit` nor push a fix. One of
+the two privileged triggers is needed: the two-file setup uses `workflow_run`, the single file uses
+`pull_request_target`. The single file confines it to the `fork` job, whose code-running part is
+isolated as below; same-repository pull requests use the plain `pull_request` run.
 
 The [single-file template](workflows.md#cropshare-singleyml-one-file) fixes fork pull requests from
 a `pull_request_target` run. Security scanners flag `pull_request_target`, because such a run has

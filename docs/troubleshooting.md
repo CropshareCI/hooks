@@ -25,6 +25,7 @@ annotations on the workflow run or in a job's step summary.
 - [No pull request comment after a history rewrite](#no-pull-request-comment-after-a-history-rewrite)
 - [Two runs for every pull request event](#two-runs-for-every-pull-request-event)
 - [Fixes pushed twice, or two sets of checks](#fixes-pushed-twice-or-two-sets-of-checks)
+- [startup_failure on every pull request with the single-file template](#startup_failure-on-every-pull-request-with-the-single-file-template)
 
 ## The workflow fails to start after upgrading from v1
 
@@ -392,3 +393,29 @@ schedules on its own.
 
 **Fix.** Keep one setup. To keep the single file, delete the two-file workflows from the default
 branch; to keep the two files, delete the single-file workflow. See [Getting started](getting-started.md#option-b-one-file).
+
+## startup_failure on every pull request with the single-file template
+
+**Symptom.** With the single-file template in a public repository, every pull request event
+produces a **cropshare** run that ends in `startup_failure` with the annotation "GitHub restricts
+`pull_request_target` on public repositories by default. To allow the event trigger, configure an
+Actions policy." Fork pull requests get no check, no `cropshare/pre-commit` status and no fix.
+
+**Cause.** GitHub blocks `pull_request_target` on public repositories by default
+([default policy](https://gh.io/securely-using-pull_request_target#default-policy-for-pull_request_target)). The
+template's `fork` job uses that event. Private and internal repositories are not affected.
+
+**Fix.** Either:
+
+- add an Actions policy that allows the event: Settings, Actions, Policies (repository
+  administrators or organisation owners), New policy, enforcement **Active**, **Restrict events**.
+  The list is an allowlist, so include `pull_request`, `pull_request_target`, `push`,
+  `issue_comment`, `schedule` and `workflow_dispatch`, and `workflow_run` if the policy also covers
+  repositories with the two-file setup. See GitHub's
+  [control workflow execution](https://docs.github.com/en/actions/how-tos/administer/control-workflow-execution) guide; or
+- switch to the two-file templates, which handle forks through `workflow_run` and are not affected
+  (see [Getting started](getting-started.md#2-copy-the-two-templates)).
+
+Removing `pull_request_target` from the single file does not help: a fork's `pull_request` run has a
+read-only token and cannot post `cropshare/pre-commit`, so branch protection would block fork pull
+requests.

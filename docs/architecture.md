@@ -140,7 +140,10 @@ Failures of `run` are reported as a pull request comment.
 
 ### Single-file template
 
-`templates/cropshare-single.yml` calls the same two reusable workflows from one file:
+`templates/cropshare-single.yml` calls the same two reusable workflows from one file. On public
+repositories GitHub blocks `pull_request_target` by default, so the template needs an Actions
+policy allowing it there (see [Getting started](getting-started.md#option-b-one-file)); otherwise
+the `pull_request_target` run fails with `startup_failure` before any job starts.
 
 ```text
 pull_request (same repository) / push / workflow_dispatch task=check

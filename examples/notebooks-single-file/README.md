@@ -10,6 +10,14 @@ examples/notebooks-single-file/
 └── analysis.ipynb                    sample notebook, stored without outputs
 ```
 
+## Before you start
+
+The single file uses `pull_request_target` for fork pull requests. GitHub blocks that event in
+**public** repositories by default: allow it with an Actions policy (Settings → Actions → Policies;
+see [getting started](../../docs/getting-started.md)), or use the two-file
+[`examples/notebooks`](../notebooks/README.md) setup instead. Private and internal repositories need
+nothing extra.
+
 ## Use it
 
 Copy `.github/workflows/cropshare.yml` (a copy of

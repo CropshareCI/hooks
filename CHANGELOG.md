@@ -9,8 +9,14 @@ Releases are published as immutable GitHub releases: a `vX.Y.Z` tag never moves.
   replaces both workflow files. Fork pull requests are checked and fixed through
   `pull_request_target` in the same isolated way as the fix workflow's re-run, so they are fixed in
   one run; every pull request event starts two runs, one of which skips straight away. Set
-  `CROPSHARE_FORK_AUTOFIX` to `false` to check forks read-only instead.
-- `fix.yml` input `notice-pr` posts history rewrite notices for a given pull request.
+  `CROPSHARE_FORK_AUTOFIX` to `false` to check forks and post their status without pushing fixes.
+- On public repositories the single file needs an Actions policy that allows `pull_request_target`,
+  which GitHub blocks there by default; private and internal repositories need nothing extra, and
+  public repositories can keep using the two-file setup.
+- `check.yml` input `push-fixes` and `cropshare autofix --report-only` post the status without
+  pushing; the single file uses them when `CROPSHARE_FORK_AUTOFIX` is `false`.
+- `fix.yml` input `notice-pr` posts history rewrite notices for a given pull request; notice calls
+  never start autoupdate or record pruning.
 - [`examples/notebooks-single-file/`](examples/notebooks-single-file/README.md): the notebook example
   with one workflow file.
 

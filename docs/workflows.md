@@ -142,6 +142,18 @@ two-file setup if you had them: both setups would act on the same pull requests.
 [`examples/notebooks-single-file`](../examples/notebooks-single-file/README.md) is a complete
 example.
 
+> **Requirement on public repositories.** GitHub blocks `pull_request_target` on public
+> repositories by default ([default policy](https://gh.io/securely-using-pull_request_target#default-policy-for-pull_request_target)).
+> The template works as installed on private and internal repositories. On a public repository it
+> needs an Actions policy (Settings, Actions, Policies, New policy, enforcement Active, Restrict
+> events) whose event allowlist includes `pull_request`, `pull_request_target`, `push`,
+> `issue_comment`, `schedule` and `workflow_dispatch`, plus `workflow_run` if the policy also
+> covers two-file setups. Without it, every pull request event gives a `startup_failure` run and
+> fork pull requests get no check, status or fix. Public repositories that do not want the policy
+> should use the two-file templates; see
+> [Getting started](getting-started.md#option-b-one-file) and
+> [Troubleshooting](troubleshooting.md#startup_failure-on-every-pull-request-with-the-single-file-template).
+
 | Part | Value |
 | --- | --- |
 | `name` | `cropshare` |

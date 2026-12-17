@@ -99,7 +99,11 @@ instead of a fork check followed by a `workflow_run`. The trade-offs: every pull
 starts two runs, one of which has only skipped jobs, and security scanners flag
 `pull_request_target` (see
 [why it is safe here](tokens-and-security.md#pull_request_target-in-the-single-file-template)).
-See [Getting started](getting-started.md#option-b-one-file).
+
+On private and internal repositories it works as installed. GitHub blocks `pull_request_target` on
+public repositories by default, so there it needs an Actions policy that allows the event; without
+one, use the two files, which handle forks through `workflow_run` and are not affected. See
+[Getting started](getting-started.md#option-b-one-file).
 
 ## Can it check only the files a pull request changes?
 
