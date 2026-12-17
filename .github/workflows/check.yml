@@ -111,7 +111,7 @@ jobs:
           allow-unsafe-pr-checkout: ${{ inputs.head-sha != '' }}
 
       - name: Set up cropshare
-        uses: cropshareci/hooks/actions/setup@v2.2.0
+        uses: cropshareci/hooks/actions/setup@main
         with:
           version: ${{ inputs.cropshare-version }}
 
@@ -185,7 +185,7 @@ jobs:
       CROPSHARE_APP_CLIENT_ID: ${{ secrets.app-client-id }}
     steps:
       - name: Set up cropshare
-        uses: cropshareci/hooks/actions/setup@v2.2.0
+        uses: cropshareci/hooks/actions/setup@main
         with:
           version: ${{ inputs.cropshare-version }}
 
