@@ -5,7 +5,7 @@ The workflows install the `cropshare` Python package (console script `cropshare`
 can also be run by hand.
 
 ```text
-cropshare {config,run,autofix,autoupdate,fork,notice,prune,command} [options]
+cropshare {config,run,autofix,autoupdate,fork,pull-request,notice,prune,command} [options]
 cropshare <subcommand> --help
 ```
 
@@ -15,6 +15,7 @@ cropshare <subcommand> --help
 | [`run`](#cropshare-run) | untrusted: executes hook code | `check.yml`, job `pre-commit`, step "Run hooks" |
 | [`autofix`](#cropshare-autofix) | trusted: never executes repository code | `check.yml`, job `autofix` |
 | [`fork`](#cropshare-fork) | trusted | `fix.yml`, job `fork` |
+| [`pull-request`](#cropshare-pull-request) | trusted | `fix.yml`, job `dispatch` (`manual pull request`) |
 | [`notice`](#cropshare-notice) | trusted | `fix.yml`, job `notice` |
 | [`prune`](#cropshare-prune) | trusted | `fix.yml`, job `prune records` |
 | [`command`](#cropshare-command) | trusted | `fix.yml`, job `command` |
@@ -29,19 +30,19 @@ argparse's status 2.
 
 | Variable | Read by | Meaning |
 | --- | --- | --- |
-| `CROPSHARE_TOKEN` | `autofix`, `fork`, `notice`, `prune`, `command`, `autoupdate` | API token. Wins over `GITHUB_TOKEN` when both are set. |
-| `GITHUB_TOKEN` | `autofix`, `fork`, `notice`, `prune`, `command`, `autoupdate` | API token when `CROPSHARE_TOKEN` is unset. In the workflows this is `github.token`; pushes made with it start no new workflow runs. |
+| `CROPSHARE_TOKEN` | `autofix`, `fork`, `pull-request`, `notice`, `prune`, `command`, `autoupdate` | API token. Wins over `GITHUB_TOKEN` when both are set. |
+| `GITHUB_TOKEN` | `autofix`, `fork`, `pull-request`, `notice`, `prune`, `command`, `autoupdate` | API token when `CROPSHARE_TOKEN` is unset. In the workflows this is `github.token`; pushes made with it start no new workflow runs. |
 | `CROPSHARE_PUSH_TOKEN` | `autofix` (name changeable with `--push-token-env`), `autoupdate` (fixed name) | Optional GitHub App installation token or PAT used to push to forks, to retrigger CI, and for autoupdate pull requests. |
 | `CROPSHARE_FIX` | `autofix` (name changeable with `--fix-env`) | The fix handed over by `cropshare run`: its `fix` output. |
 | `CROPSHARE_FIX_TOO_LARGE` | `autofix` | `true` when `cropshare run` left the fix out because it was too large; only changes the message. |
-| `GITHUB_REPOSITORY` | `autofix`, `fork`, `notice`, `prune`, `command`, `autoupdate` | `owner/repo` the command acts on. `autoupdate` exits 1 without it. |
-| `GITHUB_API_URL` | `autofix`, `fork`, `notice`, `prune`, `command`, `autoupdate` | Default `https://api.github.com`. |
-| `GITHUB_SERVER_URL` | `autofix`, `fork`, `notice`, `prune`, `command`, `autoupdate` | Default `https://github.com`. Used for clone and push URLs, run links, record links and compare links. |
+| `GITHUB_REPOSITORY` | `autofix`, `fork`, `pull-request`, `notice`, `prune`, `command`, `autoupdate` | `owner/repo` the command acts on. `autoupdate` exits 1 without it. |
+| `GITHUB_API_URL` | `autofix`, `fork`, `pull-request`, `notice`, `prune`, `command`, `autoupdate` | Default `https://api.github.com`. |
+| `GITHUB_SERVER_URL` | `autofix`, `fork`, `pull-request`, `notice`, `prune`, `command`, `autoupdate` | Default `https://github.com`. Used for clone and push URLs, run links, record links and compare links. |
 | `GITHUB_EVENT_NAME` | `autofix`, `fork`, `command`, `autoupdate` | `autofix` never pushes to forks during `pull_request`; `fork` acts only on `workflow_run`; `command` acts only on `issue_comment`; `autoupdate` treats `workflow_dispatch` as `--force`. |
 | `GITHUB_EVENT_PATH` | `fork`, `notice`, `command` | The event payload: the `workflow_run` object, or the comment and issue. `notice` reads it only without `--pr`. |
 | `GITHUB_RUN_ID` | `autofix` | Builds the status link to the current run when `--run-url` is empty. |
 | `GITHUB_OUTPUT` | all | Step outputs are appended here. Unset means outputs are dropped. |
-| `GITHUB_STEP_SUMMARY` | `run`, `autofix`, `fork`, `notice`, `prune`, `command`, `autoupdate` | The Markdown summary is appended here. Unset means no summary. |
+| `GITHUB_STEP_SUMMARY` | `run`, `autofix`, `fork`, `pull-request`, `notice`, `prune`, `command`, `autoupdate` | The Markdown summary is appended here. Unset means no summary. |
 | `PRE_COMMIT_HOME` | `run` | Hook environment cache. Default `~/.cache/cropshare/pre-commit`. |
 
 Messages for the Actions log are printed as workflow commands (`::error::`, `::warning::`,
@@ -55,6 +56,7 @@ Messages for the Actions log are printed as workflow commands (`::error::`, `::w
 | `run` | `result`, `fixable`, `rewrite`, `fix`, `fix_too_large` |
 | `autofix` | `pushed`, `sha`, `rewritten` |
 | `fork` | `pr`, `head_sha`, `base_sha` |
+| `pull-request` | `pr`, `head_sha`, `base_sha` |
 | `notice` | `posted` |
 | `prune` | `deleted` |
 | `command` | `command`, and for `autofix` also `pr`, `head_sha`, `base_sha` |
@@ -264,6 +266,26 @@ takes no flags.
 
 API errors fail the command.
 
+## `cropshare pull-request`
+
+Trusted, from the release after v2.2.0. Resolves an open pull request for a manually started
+autofix, so the fix workflow can re-run the check for it with autofix forced (see
+[workflows.md](workflows.md#jobs-1), jobs `dispatch` and `dispatch-autofix`).
+
+| Flag | Default | Meaning |
+| --- | --- | --- |
+| `--pr` | `0` | The pull request number. |
+
+1. Sets `pr`, `head_sha` and `base_sha` to empty.
+2. Fails (exit 1, error annotation) when `--pr` is not a positive number ("--pr must be a pull
+   request number"), when the API call fails, or when the pull request is not open ("pull request
+   #N is not open").
+3. Otherwise sets `pr`, `head_sha` and `base_sha` from the pull request, as the `command` job does
+   for a `cropshare autofix` comment, and writes a summary.
+
+It checks no author or permission: starting a workflow by hand already needs write access to the
+repository.
+
 ## `cropshare notice`
 
 Trusted. Comments on a pull request about its
@@ -359,8 +381,9 @@ Behaviour:
 
 1. Reads the configuration from the default branch through the API; when `ci.autoupdate_branch`
    is set, reads it again from that branch, which becomes the base.
-2. When that configuration has `ci.autoupdate: false`, exits 0 with the notice "autoupdate is
-   turned off (ci.autoupdate: false)", even with `--force` or on `workflow_dispatch`.
+2. When that configuration has `ci.autoupdate: false` and the run is not forced, exits 0 with the
+   notice "scheduled autoupdate is turned off (ci.autoupdate: false); run it manually to update
+   the hooks". With `--force` (or on `workflow_dispatch`) it carries on.
 3. Unless forced, exits 0 with a notice when the schedule is not due: `weekly` always runs,
    `monthly` runs on days 1 to 7, `quarterly` on days 1 to 7 of January, April, July and October
    (UTC).

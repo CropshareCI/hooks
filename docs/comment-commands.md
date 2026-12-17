@@ -9,7 +9,8 @@ Two commands can be given as a comment on a pull request:
 
 They replace pre-commit.ci's `pre-commit.ci autofix` and `pre-commit.ci run`. Both are handled by
 the `command` job of the **cropshare fix** workflow, so `cropshare-fix.yml` must be on the default
-branch.
+branch. From the release after v2.2.0 the same autofix can also be
+[started by hand](#starting-an-autofix-by-hand), without a comment.
 
 ## Writing a command
 
@@ -78,6 +79,31 @@ The outcome is in the run's summary (Actions, cropshare fix); no reply comment i
 the command always runs a fresh check, it also posts `cropshare/pre-commit` on the head commit
 again. Without the cache it installs every hook environment from scratch, so it is slower than a
 normal check; the `install-timeout` input of `fix.yml` sets its limit.
+
+### Starting an autofix by hand
+
+From the release after v2.2.0, the same autofix can be started from the Actions tab instead of a
+comment:
+
+| Setup | How |
+| --- | --- |
+| Two files | Actions, **cropshare fix**, Run workflow, with `pull-request` set to the pull request number. |
+| Single file or its private variant | Actions, **cropshare**, Run workflow, with task `autofix` and `pull-request` set to the pull request number. |
+
+Or from the command line:
+
+```bash
+gh workflow run cropshare-fix.yml -f pull-request=42
+gh workflow run cropshare.yml -f task=autofix -f pull-request=42
+```
+
+The fix workflow's `dispatch` job checks that the pull request is open (the run fails if it is not
+or does not exist) and its `dispatch-autofix` job re-runs the check exactly as `comment autofix`
+does above: autofix forced, history rewrite when configured, the status, and the
+[notice](history-rewrite.md#in-the-fix-workflow) afterwards. There is no authorisation check
+beyond GitHub's own: starting a workflow by hand needs write access to the repository. Leaving
+`pull-request` at `0` runs autoupdate instead (two files); task `autofix` without a number does
+nothing (single file).
 
 ## `cropshare run`
 

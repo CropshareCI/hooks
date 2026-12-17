@@ -10,7 +10,7 @@ policy) are inputs of the reusable workflows instead; see [Workflows](workflows.
 | --- | --- | --- | --- |
 | `autofix_commit_msg` | non-empty string | `[cropshare] auto fixes from pre-commit hooks`, a blank line, and `for more information, see https://github.com/cropshareci/hooks` | Message of autofix commits, including the commit that carries the remaining fixes after a [history rewrite](history-rewrite.md). |
 | `autofix_prs` | boolean | `true` | When `true`, fixes are pushed to pull requests automatically. When `false`, the check still fails and reports the fix, but it is only pushed when someone comments `cropshare autofix`. |
-| `autoupdate` | boolean | `true` | Cropshare extension, from the release after v2.2.0. `false` turns autoupdate off: the autoupdate job stops without doing anything, also on manual runs. See [`autoupdate`](#autoupdate). |
+| `autoupdate` | boolean | `true` | Cropshare extension, from the release after v2.2.0. `false` turns scheduled autoupdate off; manual runs still update the hooks. See [`autoupdate`](#autoupdate). |
 | `autoupdate_branch` | string | `''` | Branch the autoupdate pull request targets. Empty means the repository's default branch. Cannot be `cropshare-update-config` or `pre-commit-ci-update-config`. |
 | `autoupdate_commit_msg` | non-empty string | `[cropshare] pre-commit autoupdate` | Message of the autoupdate commit. Its first non-empty line is the pull request title. |
 | `autoupdate_schedule` | `weekly`, `monthly` or `quarterly` | `weekly` | How often scheduled autoupdate runs make changes. See [Autoupdate](autoupdate.md#schedule). |
@@ -38,14 +38,15 @@ regardless of this setting; see [Comment commands](comment-commands.md).
 
 `true` or `false`, default `true`, available from the release after v2.2.0. With `false`, the
 autoupdate job reads the configuration (from the default branch, then from `autoupdate_branch` if
-set), and stops with the notice "autoupdate is turned off (ci.autoupdate: false)" before the
-schedule check. A manual run (`workflow_dispatch`, which otherwise forces an update) stops the same
-way. Record clean-up and every other job of the fix workflow are unaffected. The fix workflow's
-`autoupdate` input skips the job altogether instead; see
-[Autoupdate](autoupdate.md#turning-autoupdate-off).
+set), and on a scheduled run stops with the notice "scheduled autoupdate is turned off
+(ci.autoupdate: false); run it manually to update the hooks" before the schedule check. Manual runs
+(`workflow_dispatch` of the fix workflow, or task `autoupdate` with the single file) still update
+the hooks. Record clean-up and every other job of
+the fix workflow are unaffected. The fix workflow's `autoupdate` input skips the scheduled job
+instead; see [Autoupdate](autoupdate.md#turning-autoupdate-off).
 
-This key is not part of pre-commit.ci's schema, which has no way to turn autoupdate off; Cropshare
-validates it itself. A value other than a boolean is an error.
+This key is not part of pre-commit.ci's schema, which has no way to turn scheduled autoupdate off;
+Cropshare validates it itself. A value other than a boolean is an error.
 
 #### Using Renovate or Dependabot instead
 

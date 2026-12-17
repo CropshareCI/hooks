@@ -33,7 +33,7 @@ covered [at the end](#upgrading-from-cropshare-hooks-v1).
 | Logs | results.pre-commit.ci | The Actions run, with a step summary of the hook output |
 | Badge | results.pre-commit.ci badge | GitHub workflow badge (below) |
 | Required check | pre-commit.ci's status | The commit status `cropshare/pre-commit` |
-| Turning autoupdate off | Not possible | `autoupdate: false` in `ci:`, from the release after v2.2.0 ([Autoupdate](autoupdate.md#turning-autoupdate-off)) |
+| Turning scheduled autoupdate off | Not possible | `autoupdate: false` in `ci:`, from the release after v2.2.0; manual runs still update ([Autoupdate](autoupdate.md#turning-autoupdate-off)) |
 | Hook network access | Never | Allowed by default; opt in to a network-less Docker sandbox ([Runners](runners.md#docker-sandbox)) |
 | Hook environment cache | Shared across all users | Per repository, in the Actions cache, so first runs are slower |
 | Fork pull requests | Fixes pushed by the app | Pushed by the fix workflow with a GitHub App or token; the fork must allow edits from maintainers ([Tokens and security](tokens-and-security.md#fork-pull-requests)) |

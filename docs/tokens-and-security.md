@@ -11,6 +11,7 @@ and the job that can write never runs the code.
 | `pre-commit` | `check.yml`, from `pull_request`, `push`, `workflow_dispatch`, the fix workflow's re-runs, and the single-file template's `fork` job on `pull_request_target` | yes: hook code and hook installers from `.pre-commit-config.yaml` | `GITHUB_TOKEN` with `contents: read` | none |
 | `autofix` | `check.yml`, same triggers | no | `GITHUB_TOKEN` with `contents: write`, `statuses: write`, `pull-requests: read`; optional push token | push token or App (empty in a fork's own run) |
 | `fork` | `fix.yml`, from `workflow_run` | no | `GITHUB_TOKEN` with `pull-requests: read` | none used |
+| `dispatch` | `fix.yml`, from `workflow_dispatch` with a pull request number (from the release after v2.2.0) | no | `GITHUB_TOKEN` with `pull-requests: read` | none used |
 | `command` | `fix.yml`, from `issue_comment` | no | `GITHUB_TOKEN` with `actions: write`, `contents: read`, `issues: write`, `pull-requests: write` | none used |
 | `notice` | `fix.yml`, from `workflow_run` after a failed pull request check, after a `cropshare autofix` comment re-run, or from the single-file template after its check failed (`notice-pr`) | no | `GITHUB_TOKEN` with `contents: read`, `pull-requests: write` | none used |
 | `prune` | `fix.yml`, from `schedule` or `workflow_dispatch` | no | `GITHUB_TOKEN` with `contents: write`, `pull-requests: read` | none used |
@@ -220,8 +221,9 @@ requests get no `cropshare/pre-commit` status.
 Checking out a fork's code in a `workflow_run` workflow is the pattern GitHub warns about, because
 such workflows run in the context of your default branch. `actions/checkout` refuses it unless
 `allow-unsafe-pr-checkout` is set. `check.yml` sets that option only when a caller passes
-`head-sha`, which only the fix workflow's re-runs do (`fork autofix`, and `comment autofix` for a
-`cropshare autofix` comment on a fork pull request), and the single-file template's `fork` job,
+`head-sha`, which only the fix workflow's re-runs do (`fork autofix`; `comment autofix` for a
+`cropshare autofix` comment, and `manual autofix` for a run started by hand, on a fork pull
+request), and the single-file template's `fork` job,
 which runs on `pull_request_target` in the same context.
 
 What limits the exposure:

@@ -35,10 +35,10 @@ git config --global user.email 'tests@cropshare.invalid'
 | `tests/test_hooks.py` | `cropshare run`: pass, fixable and non-fixable failures, `skip`, timeouts, output caps, Docker argv, cache key, history rewrite and its fallbacks, running without a GitHub environment, the `fix` output and its size limit |
 | `tests/test_autofix.py` | `cropshare autofix`: plain fixes, result statuses, read-only tokens, every refusal path, forks in the check run and in the fix workflow, retrigger policies, loop guard, hostile zips, base64 and metadata, rewrite verification and tampering, the parentless record under a hidden ref and `history_rewrite_notice: false` |
 | `tests/test_records.py` | `cropshare notice` and `cropshare prune`: listing records and reading their trailers, one comment per record, no comment without records, expiry rules, pruning only expired records, the pull request from the `workflow_run` event, failures as warnings |
-| `tests/test_commands.py` | `cropshare command`: parsing, authorisation, the autofix hand-off, re-runs found by referenced workflow, held runs skipped, failure comments; `cropshare fork` |
+| `tests/test_commands.py` | `cropshare command`: parsing, authorisation, the autofix hand-off, re-runs found by referenced workflow, held runs skipped, failure comments; `cropshare fork`; `cropshare pull-request` |
 | `tests/test_autoupdate.py` | `cropshare autoupdate`: schedules, revision diffs, pull request body, open, refresh and close |
 | `tests/test_end_to_end.py` | the untrusted and trusted halves together |
-| `tests/test_examples.py` | the example configurations validate, and the notebook example's workflows match the templates |
+| `tests/test_examples.py` | the example configurations validate; each example workflow is pinned to one commit, that commit is a release tag, and the workflow matches the templates as they were at that commit (read with `git show <commit>:templates/...`); the drop-in examples match the single-file templates' jobs, and the private variant drops only `pull_request_target` |
 | `tests/fakegithub.py`, `tests/fake_github_autoupdate.py` | an in-process fake of the GitHub API and a local git server |
 | `tests/fixtures_hooks/` | small local hooks (strip whitespace, clear notebook outputs, forbid TODO) used as pre-commit hooks in tests |
 
@@ -53,7 +53,9 @@ head; the other checks a plain fix commit authored by
 
 The CI workflow [`test.yml`](../.github/workflows/test.yml) runs the suite on pushes to `main`,
 on pull requests and on demand, on Python 3.11, 3.12, 3.13 and 3.14, installing with
-`pip install -e '.[hooks]' pytest`.
+`pip install -e '.[hooks]' pytest`. It checks out the full history (`fetch-depth: 0`), because the
+example tests read the templates at the release commit each example is pinned to and check that
+commit's release tag. Run the tests from a full clone for the same reason.
 
 ## Linting workflows
 
@@ -148,6 +150,17 @@ moved or deleted. The example uses `2.1.0`.
    git commit -am 'Point internal references back at main'
    git push
    ```
+
+6. Re-pin the examples to the new release. Until then they stay pinned to the previous release
+   commit (v2.2.0 at the time of writing), and the example tests compare them with the templates as
+   they were there:
+   - replace the pinned commit in every workflow under `examples/` with the new release commit;
+   - copy the templates' current content into the example workflows (the two-file and single-file
+     examples are copies of the templates; the drop-in examples have the same jobs with values
+     written in);
+   - re-add `autoupdate: true` to the `fix` job of the drop-in examples, which the v2.2.0 pin could
+     not carry because that release has no `autoupdate` input;
+   - run the tests and commit.
 
 Moving the major tag changes the workflows and the Python code for every caller of `@v2` at once,
 so test the release commit on the sandbox repository before step 4. Callers pinned to `@v2.0.0` or

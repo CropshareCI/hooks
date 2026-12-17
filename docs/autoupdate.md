@@ -32,9 +32,10 @@ activity. Re-enable the workflow from the Actions tab if that happens.
 
 ### Running it now
 
-Running the **cropshare fix** workflow by hand (`workflow_dispatch`) runs the autoupdate job (and
-the [record clean-up](history-rewrite.md#in-the-fix-workflow) job), and forces an update
-regardless of the schedule, unless autoupdate is [turned off](#turning-autoupdate-off):
+Running the **cropshare fix** workflow by hand (`workflow_dispatch`) with the `pull-request` input
+left at `0` runs the autoupdate job (and the
+[record clean-up](history-rewrite.md#in-the-fix-workflow) job), and forces an update regardless of
+the schedule, even when scheduled autoupdate is [turned off](#turning-autoupdate-off):
 
 ```bash
 gh workflow run cropshare-fix.yml
@@ -42,14 +43,16 @@ gh workflow run cropshare-fix.yml
 
 Or use Actions, cropshare fix, Run workflow. With the
 [single-file template](getting-started.md#option-b-one-file), run the **cropshare** workflow with
-task `autoupdate` instead.
+task `autoupdate` instead. (A `pull-request` number other than `0`, or task `autofix`, runs a
+[manual autofix](comment-commands.md#starting-an-autofix-by-hand) instead of autoupdate.)
 
 ## What a run does
 
 1. Reads `.pre-commit-config.yaml` from the default branch. If `autoupdate_branch` is set, reads it
    again from that branch, which becomes the base branch.
-2. If that configuration has `autoupdate: false`, stops with the notice "autoupdate is turned off
-   (ci.autoupdate: false)", even for a manual run.
+2. On a scheduled run, if that configuration has `autoupdate: false`, stops with the notice
+   "scheduled autoupdate is turned off (ci.autoupdate: false); run it manually to update the
+   hooks". Manual runs carry on.
 3. Checks the schedule (skipped for manual runs).
 4. Clones the base branch and runs `pre-commit autoupdate`, which clones the hook repositories but
    runs none of their code. It is allowed 900 seconds. The `autoupdate-sandbox: docker` input runs
@@ -92,13 +95,14 @@ updates:
 
 ## Turning autoupdate off
 
-From the release after v2.2.0, autoupdate can be turned off, for example when Renovate or
-Dependabot already updates hook revisions. There are two ways:
+From the release after v2.2.0, scheduled autoupdate can be turned off, for example when Renovate or
+Dependabot already updates hook revisions. Manual runs (see [Running it now](#running-it-now)) still
+update the hooks on demand. There are two ways:
 
 | Where | Setting | Effect |
 | --- | --- | --- |
-| `.pre-commit-config.yaml` on the default branch (or on `autoupdate_branch`) | `ci: autoupdate: false` | The job still starts on the schedule and on manual runs, but stops at once with the notice "autoupdate is turned off (ci.autoupdate: false)". Nothing is cloned, pushed or opened, and `workflow_dispatch` does not override it. See [Configuration](configuration.md#autoupdate). |
-| The fix workflow's `with:` (in `cropshare-fix.yml`, or in the `fix` job of the single file) | `autoupdate: false` | The `autoupdate` job is skipped entirely. See [Workflows](workflows.md#fixyml). |
+| `.pre-commit-config.yaml` on the default branch (or on `autoupdate_branch`) | `ci: autoupdate: false` | A scheduled run still starts the job, which stops at once with the notice "scheduled autoupdate is turned off (ci.autoupdate: false); run it manually to update the hooks". Nothing is cloned, pushed or opened. A manual run updates as usual. See [Configuration](configuration.md#autoupdate). |
+| The fix workflow's `with:` (in `cropshare-fix.yml`, or in the `fix` job of the single file) | `autoupdate: false` | The `autoupdate` job is skipped on scheduled runs; a manual run still starts it. See [Workflows](workflows.md#fixyml). |
 
 Neither affects the rest of the fix workflow. The weekly schedule keeps running, because it also
 starts the `prune records` job that deletes expired

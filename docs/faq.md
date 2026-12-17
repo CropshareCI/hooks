@@ -114,12 +114,21 @@ See [Private or internal repository](getting-started.md#private-or-internal-repo
 ## We already use Renovate. Can we turn autoupdate off?
 
 Yes, from the release after v2.2.0. Set `autoupdate: false` in the `ci:` section, or pass
-`autoupdate: false` to the fix workflow. Renovate updates the hook revisions in
+`autoupdate: false` to the fix workflow, and scheduled runs no longer update the hooks. A manual
+run still does, if you ever want one. Renovate updates the hook revisions in
 `.pre-commit-config.yaml` once its `pre-commit` manager is enabled
 (`"pre-commit": {"enabled": true}` in `renovate.json`). The weekly schedule keeps running, because
 it also deletes expired history rewrite records. See
 [Autoupdate](autoupdate.md#turning-autoupdate-off) and
 [Configuration](configuration.md#using-renovate-or-dependabot-instead).
+
+## Can I fix a pull request without commenting on it?
+
+Yes, from the release after v2.2.0. Start the fix workflow by hand with the pull request number:
+Actions, **cropshare fix**, Run workflow, `pull-request` (two files), or Actions, **cropshare**,
+Run workflow, task `autofix` and `pull-request` (single file). It does what a `cropshare autofix`
+comment does, history rewrite included. See
+[Comment commands](comment-commands.md#starting-an-autofix-by-hand).
 
 ## Can it check only the files a pull request changes?
 

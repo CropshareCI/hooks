@@ -121,7 +121,17 @@ issue_comment (created, on a pull request, body starts with "cropshare ")
        cropshare command --workflow W
   -> fix.yml job comment-autofix ("comment autofix"), for autofix on an open pull request
        check.yml with pr, head-sha, base-sha, retrigger: <fix.yml retrigger>, force-autofix: true
+
+workflow_dispatch with dispatch-pr N > 0 (from the release after v2.2.0)
+  -> fix.yml job dispatch ("manual pull request", pull-requests: read)
+       cropshare pull-request --pr N (fails unless the pull request is open)
+  -> fix.yml job dispatch-autofix ("manual autofix")
+       check.yml with pr, head-sha, base-sha, retrigger: <fix.yml retrigger>, force-autofix: true
+  -> fix.yml job notice
 ```
+
+A manual run with `dispatch-pr` 0 runs `prune records` and `autoupdate` instead; a negative value
+runs neither.
 
 The command is the first non-empty line of the body, compared case-insensitively after collapsing
 whitespace: `cropshare autofix` or `cropshare run`. It is accepted from author associations
@@ -158,8 +168,11 @@ pull_request or pull_request_target, and check or fork concluded failure
   -> job notice -> fix.yml with notice-pr: <pull request number>
        only fix.yml's notice job runs (prune and autoupdate need notice-pr == 0):
        cropshare notice --pr N
-issue_comment / schedule / workflow_dispatch task=autoupdate
-  -> job fix -> fix.yml (command, comment autofix, notice, prune records, autoupdate)
+issue_comment / schedule / workflow_dispatch task=autoupdate or task=autofix
+  -> job fix -> fix.yml with dispatch-pr: <pull-request> for task=autofix (-1 without a number),
+                0 otherwise
+       (command, comment autofix, manual pull request, manual autofix, notice, prune records,
+        autoupdate)
 ```
 
 Every pull request event starts a `pull_request` run and a `pull_request_target` run; the one that

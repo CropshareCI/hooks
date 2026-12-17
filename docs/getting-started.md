@@ -144,7 +144,7 @@ requests.
 | `check` | `pull_request` from the same repository, `push` to `main` or `master`, Run workflow with task `check` | Runs the hooks read-only, then posts `cropshare/pre-commit` and pushes fixes, as in the two-file setup. |
 | `fork` | `pull_request_target` from a fork | The same for fork pull requests, in one run: hooks read-only without secrets or cache, the fix pushed to the fork with the push token. |
 | `notice` | after `check` or `fork` failed | Comments on the pull request about a [history rewrite](history-rewrite.md). |
-| `fix` | `issue_comment`, the weekly `schedule`, Run workflow with task `autoupdate` | Comment commands, autoupdate and expiry of history rewrite records. |
+| `fix` | `issue_comment`, the weekly `schedule`, Run workflow with task `autoupdate` or `autofix` | Comment commands, autoupdate, expiry of history rewrite records, and (task `autofix` with a `pull-request` number) a manual autofix. |
 
 What is different from the two-file setup:
 
@@ -294,6 +294,17 @@ On pushes to the default branch, the autofix job only posts the status; it never
 The weekly autoupdate runs on Mondays at 06:17 UTC. To try it straight away, run the
 **cropshare fix** workflow by hand (Actions, cropshare fix, Run workflow), which forces an update.
 See [Autoupdate](autoupdate.md).
+
+### Running things by hand
+
+| To | Two files | Single file |
+| --- | --- | --- |
+| Check a branch | Actions, cropshare, Run workflow | Actions, cropshare, Run workflow, task `check` |
+| Update hook revisions now | Actions, cropshare fix, Run workflow, `pull-request` left at `0` | task `autoupdate` |
+| Check and fix a pull request now, as `cropshare autofix` does | Actions, cropshare fix, Run workflow, `pull-request` set to its number | task `autofix`, `pull-request` set to its number |
+
+The last row is available from the release after v2.2.0; see
+[Comment commands](comment-commands.md#starting-an-autofix-by-hand).
 
 ## Pinning a version
 
